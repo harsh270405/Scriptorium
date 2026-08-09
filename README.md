@@ -40,8 +40,6 @@ Scriptorium handles high-concurrency collaboration and secure code execution thr
 
 ### Prerequisites
 * Docker and Docker Compose
-* Node.js and npm (for local frontend development)
-* Python (for local backend development)
 
 ### Local Setup
 
@@ -67,5 +65,5 @@ Scriptorium handles high-concurrency collaboration and secure code execution thr
    ```
 
 4. **Access the Workspace:**
-   Open your browser and navigate to the frontend local server (typically `http://localhost:5173`) to access the Scriptorium workspace.
+   Open your browser and navigate to the frontend local server (`http://localhost:5173`) to access the Scriptorium workspace.
 
