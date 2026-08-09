@@ -1,0 +1,5 @@
+django>=4.2
+celery>=5.3
+redis>=5.0
+docker>=6.1
+django-cors-headers>=4.4

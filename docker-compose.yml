@@ -1,0 +1,98 @@
+version: '3.8'
+
+services:
+  # The Message Broker & Ephemeral State Store
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    restart: unless-stopped
+
+  # The Persistent Database
+  postgres:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: supersecretpassword
+      POSTGRES_DB: collab_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  # Microservice 1: Collaboration Service
+  collaboration:
+    build: 
+      context: ./collaboration
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./collaboration:/app
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=supersecretpassword
+      - POSTGRES_DB=collab_db
+      - POSTGRES_HOST=postgres
+      - POSTGRES_PORT=5432
+      # Point Channels to the Redis container
+      - REDIS_HOST=redis 
+      - DJANGO_SETTINGS_MODULE=collaboration.settings
+    depends_on:
+      - postgres
+      - redis
+    restart: unless-stopped
+  execution_api:
+    build:
+      context: ./execution
+    ports:
+      - "8001:8001"
+    volumes:
+      - ./execution:/app
+      # --- ADD THESE TWO LINES ---
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/1
+    depends_on:
+      - redis
+    restart: unless-stopped
+
+  # --- NEW: Execution Engine Celery Worker ---
+  execution_worker:
+    build:
+      context: ./execution
+    command: celery -A execution worker --loglevel=info
+    environment:
+      - CELERY_BROKER_URL=redis://redis:6379/0
+      - CELERY_RESULT_BACKEND=redis://redis:6379/1
+    volumes:
+      # CRITICAL: This allows the Python Docker SDK inside the worker 
+      # container to communicate with the host's Docker daemon.
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      - redis
+    restart: unless-stopped
+  # --- NEW: React Frontend ---
+  frontend:
+    build:
+      context: ./frontend
+    ports:
+      - "5173:5173"
+    volumes:
+      # Sync local code with the container for hot-reloading
+      - ./frontend:/app
+      # Prevent local node_modules from overwriting the container's linux-based node_modules
+      - /app/node_modules
+    environment:
+      # Ensures Vite hot-reload works smoothly on Windows systems
+      - CHOKIDAR_USEPOLLING=true
+    depends_on:
+      - collaboration
+      - execution_api
+    restart: unless-stopped
+volumes:
+  postgres_data:
+  redis_data:
