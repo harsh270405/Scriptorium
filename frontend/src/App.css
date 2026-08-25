@@ -1,17 +1,17 @@
 .landing-page { min-height: 100vh; overflow: hidden; background: radial-gradient(circle at 50% -10%, #263b77 0, #121b38 32%, #0c1020 68%); }
 .brand-bar { display: flex; align-items: center; gap: 10px; max-width: 1180px; margin: auto; padding: 26px 32px; font-weight: 800; letter-spacing: -.5px; }
-.brand-mark { display: inline-grid; place-items: center; width: 31px; height: 31px; border-radius: 9px; background: #cacad8; color: rgb(5, 5, 5); font-family: 'DM Mono', monospace; font-size: 12px; }
+.brand-mark { display: inline-grid; place-items: center; width: 31px; height: 31px; border-radius: 9px; background: #eaeafa; color: rgb(5, 5, 5); font-family: 'DM Mono', monospace; font-size: 12px; }
 .nav-tag { margin-left: auto; color: #91a0c9; font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; }
 .hero-panel { position: relative; z-index: 0; max-width: 870px; margin: 66px auto 64px; padding: 42px 28px; text-align: center; }
 .hero-panel::before { content: ''; z-index: -1; position: absolute; width: 520px; height: 360px; left: 50%; top: 40px; transform: translateX(-50%); background: #888898; opacity: .19; filter: blur(100px); }
 .eyebrow, .pane-label, .room-name span, .expiry span { color: #dfdee7; font-size: 11px; font-weight: 800; letter-spacing: .15em; }
 .hero-panel h1 { margin: 16px 0; font-size: clamp(43px, 7vw, 76px); line-height: 1.08; letter-spacing: -3.8px; }
-.hero-panel h1 span { color: #0f101c; }
+.hero-panel h1 span { color: #070810; }
 .hero-copy { max-width: 620px; margin: 0 auto; color: #aeb8d4; font-size: 17px; line-height: 1.7; }
 .hero-actions { display: flex; justify-content: center; align-items: stretch; gap: 12px; margin-top: 34px; }
 .button { border: 0; border-radius: 10px; font-weight: 800; transition: transform .15s, background .15s, opacity .15s; }
 .button:hover:not(:disabled) { transform: translateY(-1px); }.button:disabled { cursor: not-allowed; opacity: .55; }
-.button-primary { padding: 0 22px; background: #0c1126; color: white; box-shadow: 0 9px 28px #3c3a4860; }.button-primary span { font-size: 20px; margin-left: 9px; }
+.button-primary { padding: 0 22px; background: #0f1630; color: white; box-shadow: 0 9px 28px #3c3a4860; }.button-primary span { font-size: 20px; margin-left: 9px; }
 .room-join { display: flex; padding: 4px; border: 1px solid #344064; border-radius: 12px; background: #111833; }.room-join input { width: 190px; padding: 0 12px; outline: 0; border: 0; color: #edf0f9; background: transparent; }.room-join input::placeholder { color: #6e7b9f; }
 .button-secondary { padding: 11px 14px; color: #c7d0ec; background: #273252; }.button-secondary:hover:not(:disabled) { background: #33416a; }
 .room-note { margin-top: 16px; color: #7986aa; font-size: 12px; }
