@@ -1,21 +1,45 @@
+import process from 'node:process'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
-import path from 'path'
+
+// Docker Compose sets these. The defaults are for running Vite directly.
+const collaborationTarget = process.env.COLLABORATION_TARGET || 'http://localhost:8000'
+const executionTarget = process.env.EXECUTION_TARGET || 'http://localhost:8001'
+
+// Django only accepts requests addressed to localhost, so tunnel and Docker
+// hostnames are replaced before they reach it.
+const headers = { host: 'localhost' }
 
 export default defineConfig({
   plugins: [react()],
   resolve: {
     alias: {
-      // Forces y-monaco to resolve monaco-editor correctly without breaking
-      'monaco-editor/esm/vs/editor/editor.api.js': path.resolve(import.meta.dirname, 'node_modules/monaco-editor/esm/vs/editor/editor.api.js')
+      // y-monaco imports a path that monaco-editor no longer exports. This also
+      // makes the binding and the editor share one copy of Monaco.
+      'monaco-editor/esm/vs/editor/editor.api.js': 'monaco-editor'
     }
   },
   optimizeDeps: {
-    exclude: ['y-monaco']
+    include: ['monaco-editor', 'y-monaco', 'yjs', '@monaco-editor/react']
   },
   server: {
     host: true,
     port: 5173,
+    allowedHosts: [
+      '.pinggy.link', '.pinggy-free.link', '.pinggy.online', '.pinggy.io',
+      ...(process.env.TUNNEL_HOST ? [process.env.TUNNEL_HOST] : [])
+    ],
+    // One port serves everything, so a single tunnel is enough. `vite preview`
+    // uses these same host and proxy settings.
+    proxy: {
+      '/api/rooms/': { target: collaborationTarget, headers },
+      '/ws/room/': { target: collaborationTarget, headers, ws: true },
+      '/api/execution/': {
+        target: executionTarget,
+        headers,
+        rewrite: (path) => path.replace(/^\/api\/execution/, '')
+      }
+    },
     watch: {
       usePolling: true
     }

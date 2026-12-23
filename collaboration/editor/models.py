@@ -1,22 +1,24 @@
-import uuid
 from datetime import timedelta
 from django.db import models
 from django.utils import timezone
 
+ROOM_ID_MAX_LENGTH = 128
+
+
 def default_expiration():
     return timezone.now() + timedelta(hours=24)
 
+
 class Room(models.Model):
-    room_id = models.CharField(max_length=64, unique=True, primary_key=True)
+    room_id = models.CharField(max_length=ROOM_ID_MAX_LENGTH, unique=True, primary_key=True)
     language = models.CharField(max_length=32, default="java")
-    code_content = models.TextField(blank=True, default="")
-    # A canonical Yjs document update. Every collaborator must start from this
-    # same CRDT state before creating edits, otherwise equal-looking starter
-    # text has different internal item IDs and concurrent edits diverge.
+    # The merged Yjs document. Clients exchange updates to this state, so
+    # simultaneous edits combine instead of overwriting each other.
     yjs_state = models.BinaryField(blank=True, null=True)
-    revision = models.PositiveIntegerField(default=0)
+    # Also identifies this use of the URL: an expired URL can be used again.
     created_at = models.DateTimeField(auto_now_add=True)
-    expires_at = models.DateTimeField(default=default_expiration)
+    # Pushed 24 hours ahead by every edit.
+    expires_at = models.DateTimeField(default=default_expiration, db_index=True)
 
     @property
     def is_expired(self):

@@ -1,10 +1,8 @@
-const hostname = window.location.hostname || 'localhost';
-const pageProtocol = window.location.protocol === 'https:' ? 'https' : 'http';
-const socketProtocol = pageProtocol === 'https' ? 'wss' : 'ws';
+// By default everything is served from the page's own address, and Vite proxies
+// it to the two services (see vite.config.js).
+const { origin } = window.location;
 
-export const collaborationApi = import.meta.env.VITE_COLLABORATION_API
-  || `${pageProtocol}://${hostname}:8000`;
 export const collaborationSocket = import.meta.env.VITE_COLLABORATION_SOCKET
-  || `${socketProtocol}://${hostname}:8000`;
+  || origin.replace(/^http/, 'ws');
 export const executionApi = import.meta.env.VITE_EXECUTION_API
-  || `${pageProtocol}://${hostname}:8001`;
+  || `${origin}/api/execution`;

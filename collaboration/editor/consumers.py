@@ -1,98 +1,122 @@
+import hashlib
 import json
 
 from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncWebsocketConsumer
-from django.db import transaction
 
-from .models import Room
+from . import rooms
+
+CLOSE_ROOM_UNAVAILABLE = 4000
+CLOSE_UPDATE_REJECTED = 4001
 
 
 class EditorConsumer(AsyncWebsocketConsumer):
-    @database_sync_to_async
-    def get_or_create_room(self, room_id):
-        room, _ = Room.objects.get_or_create(room_id=room_id)
-        return (None, True) if room.is_expired else (room, False)
+    """One editor connected to one room.
 
-    @database_sync_to_async
-    def replace_document(self, content):
-        # Row locking makes the service the single sequencer for every room.
-        # The returned revision is therefore a globally ordered document state.
-        with transaction.atomic():
-            room = Room.objects.select_for_update().get(room_id=self.room_id)
-            room.code_content = content
-            room.revision += 1
-            room.save(update_fields=['code_content', 'revision'])
-            return room.revision
-
-    @database_sync_to_async
-    def set_language(self, language):
-        Room.objects.filter(room_id=self.room_id).update(language=language)
+    Binary frames are Yjs updates in both directions. Text frames are JSON.
+    """
+    group = None
 
     async def connect(self):
-        self.room_id = self.scope['url_route']['kwargs']['roomId']
-        self.room_group_name = f'room_{self.room_id}'
-        room, expired = await self.get_or_create_room(self.room_id)
+        self.room_id = self.scope['url_route']['kwargs']['room_id']
         await self.accept()
-        if expired:
-            await self.send(text_data=json.dumps({'error': 'This room has expired.'}))
-            await self.close(code=4000)
+        try:
+            room, _ = await database_sync_to_async(rooms.open_room)(self.room_id)
+            self.generation = room.created_at
+            # Channels group names cannot contain the parentheses in fork URLs.
+            self.group = 'room_' + hashlib.sha256(self.room_id.encode()).hexdigest()
+            await self.channel_layer.group_add(self.group, self.channel_name)
+            # Read again now that broadcasts reach us, so no update is missed.
+            room, _ = await database_sync_to_async(rooms.open_room)(self.room_id)
+            self.generation = room.created_at
+            parent = await database_sync_to_async(rooms.parent_info)(self.room_id)
+        except rooms.RoomError as error:
+            await self.fail(error)
             return
 
-        await self.channel_layer.group_add(self.room_group_name, self.channel_name)
-        await self.send(text_data=json.dumps({
+        await self.send_json({
             'type': 'room',
             'language': room.language,
-            'expires_at': room.expires_at.isoformat(),
-        }))
-        await self.send(text_data=json.dumps({
-            'type': 'state',
-            'code': room.code_content,
-            'revision': room.revision,
-        }))
+            'generation': self.generation.isoformat(),
+            'parent': parent,
+        })
+        await self.send(bytes_data=bytes(room.yjs_state or b'\x00\x00'))
 
     async def disconnect(self, close_code):
-        await self.channel_layer.group_discard(self.room_group_name, self.channel_name)
+        if self.group:
+            await self.channel_layer.group_discard(self.group, self.channel_name)
 
-    async def receive(self, text_data):
+    async def receive(self, text_data=None, bytes_data=None):
+        if not self.group:
+            return
+        try:
+            if bytes_data is not None:
+                await self.receive_update(bytes_data)
+            else:
+                await self.receive_message(text_data)
+        except rooms.ForkFailed as error:
+            # The room itself is fine, so keep the connection open.
+            await self.send_json({'type': 'fork_failed', 'detail': str(error)})
+        except rooms.RoomError as error:
+            await self.fail(error)
+
+    async def receive_update(self, update):
+        await database_sync_to_async(rooms.apply_update)(self.room_id, self.generation, update)
+        await self.broadcast('broadcast_update', update=update)
+
+    async def receive_message(self, text_data):
         try:
             data = json.loads(text_data)
         except json.JSONDecodeError:
             return
-        if data.get("type") == "ping":
-            await self.send(text_data=json.dumps({"type": "pong"}))
-            return
-        room, expired = await self.get_or_create_room(self.room_id)
-        if expired or not room:
-            await self.send(text_data=json.dumps({'error': 'This room has expired.'}))
-            await self.close(code=4000)
+        if not isinstance(data, dict):
             return
 
-        if data.get('type') == 'replace':
-            code = data.get('code')
-            if not isinstance(code, str) or len(code) > 200_000:
-                return
-            revision = await self.replace_document(code)
-            await self.channel_layer.group_send(self.room_group_name, {
-                'type': 'broadcast_state',
-                'code': code,
-                'revision': revision,
-            })
-        elif data.get('type') == 'set_language':
+        kind = data.get('type')
+        if kind == 'ping':
+            await self.send_json({'type': 'pong'})
+        elif kind == 'set_language':
             language = data.get('language')
-            if language not in {'python', 'java'}:
+            if not isinstance(language, str) or language not in rooms.LANGUAGES:
                 return
-            await self.set_language(language)
-            await self.channel_layer.group_send(self.room_group_name, {
-                'type': 'broadcast_language',
-                'language': language,
-            })
+            await database_sync_to_async(rooms.set_language)(self.room_id, self.generation, language)
+            await self.broadcast('broadcast_language', language=language)
+        elif kind == 'fork':
+            fork = await database_sync_to_async(rooms.fork_room)(self.room_id, self.generation)
+            await self.send_json({'type': 'forked', 'room_id': fork.room_id})
 
-    async def broadcast_state(self, event):
-        await self.send(text_data=json.dumps({
-            'type': 'state',
-            'code': event['code'],
-            'revision': event['revision'],
-        }))
+    async def broadcast(self, kind, **payload):
+        await self.channel_layer.group_send(self.group, {
+            'type': kind,
+            'sender': self.channel_name,
+            'generation': self.generation.isoformat(),
+            **payload,
+        })
+
+    async def is_current(self, event):
+        """Leave if this URL expired and was reused while the tab stayed open."""
+        if event['generation'] == self.generation.isoformat():
+            return True
+        await self.fail(rooms.RoomExpired('This room expired 24 hours after its last edit.'))
+        return False
+
+    async def broadcast_update(self, event):
+        if event['sender'] != self.channel_name and await self.is_current(event):
+            await self.send(bytes_data=event['update'])
 
     async def broadcast_language(self, event):
-        await self.send(text_data=json.dumps({'type': 'language', 'language': event['language']}))
+        if await self.is_current(event):
+            await self.send_json({'type': 'language', 'language': event['language']})
+
+    async def fail(self, error):
+        await self.send_json({
+            'type': 'error',
+            'code': error.code,
+            'detail': str(error),
+            'parent': rooms.parent_id(self.room_id),
+        })
+        rejected = isinstance(error, rooms.UpdateRejected)
+        await self.close(code=CLOSE_UPDATE_REJECTED if rejected else CLOSE_ROOM_UNAVAILABLE)
+
+    async def send_json(self, data):
+        await self.send(text_data=json.dumps(data))

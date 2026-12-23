@@ -3,7 +3,7 @@ from django.utils import timezone
 from editor.models import Room
 
 class Command(BaseCommand):
-    help = "Delete rooms that have exceeded their 24-hour lifespan"
+    help = "Delete rooms that have not been edited for 24 hours"
 
     def handle(self, *args, **options):
         deleted_count, _ = Room.objects.filter(expires_at__lte=timezone.now()).delete()

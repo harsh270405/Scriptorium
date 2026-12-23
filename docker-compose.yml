@@ -1,11 +1,9 @@
-version: '3.8'
-
 services:
   # The Message Broker & Ephemeral State Store
   redis:
     image: redis:7-alpine
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     volumes:
       - redis_data:/data
     restart: unless-stopped
@@ -18,7 +16,7 @@ services:
       POSTGRES_PASSWORD: supersecretpassword
       POSTGRES_DB: collab_db
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     restart: unless-stopped
@@ -28,7 +26,7 @@ services:
     build: 
       context: ./collaboration
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       - ./collaboration:/app
     environment:
@@ -44,15 +42,33 @@ services:
       - postgres
       - redis
     restart: unless-stopped
+
+  # Deletes rooms that have not been edited for 24 hours
+  collaboration_cleanup:
+    build:
+      context: ./collaboration
+    command: sh -c "while true; do sleep 3600; python manage.py cleanup_expired_rooms; done"
+    init: true
+    volumes:
+      - ./collaboration:/app
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=supersecretpassword
+      - POSTGRES_DB=collab_db
+      - POSTGRES_HOST=postgres
+      - POSTGRES_PORT=5432
+    depends_on:
+      - postgres
+    restart: unless-stopped
+
+  # Microservice 2: Execution Service (queues code runs)
   execution_api:
     build:
       context: ./execution
     ports:
-      - "8001:8001"
+      - "127.0.0.1:8001:8001"
     volumes:
       - ./execution:/app
-      # --- ADD THESE TWO LINES ---
-      - /var/run/docker.sock:/var/run/docker.sock
     environment:
       - CELERY_BROKER_URL=redis://redis:6379/0
       - CELERY_RESULT_BACKEND=redis://redis:6379/1
@@ -60,7 +76,7 @@ services:
       - redis
     restart: unless-stopped
 
-  # --- NEW: Execution Engine Celery Worker ---
+  # Execution Service worker (runs code in sandbox containers)
   execution_worker:
     build:
       context: ./execution
@@ -69,18 +85,22 @@ services:
       - CELERY_BROKER_URL=redis://redis:6379/0
       - CELERY_RESULT_BACKEND=redis://redis:6379/1
     volumes:
+      - ./execution:/app
       # CRITICAL: This allows the Python Docker SDK inside the worker 
       # container to communicate with the host's Docker daemon.
       - /var/run/docker.sock:/var/run/docker.sock
     depends_on:
       - redis
     restart: unless-stopped
-  # --- NEW: React Frontend ---
+
+  # React Frontend. Also proxies both services, so the browser needs only this.
   frontend:
     build:
       context: ./frontend
     ports:
-      - "5173:5173"
+      - "127.0.0.1:5173:5173"
+      # The compressed build started by "npm run share", for tunnels
+      - "127.0.0.1:4173:4173"
     volumes:
       # Sync local code with the container for hot-reloading
       - ./frontend:/app
@@ -89,10 +109,15 @@ services:
     environment:
       # Ensures Vite hot-reload works smoothly on Windows systems
       - CHOKIDAR_USEPOLLING=true
+      - COLLABORATION_TARGET=http://collaboration:8000
+      - EXECUTION_TARGET=http://execution_api:8001
+      # Extra hostname to accept, for tunnels other than Pinggy
+      - TUNNEL_HOST=${TUNNEL_HOST:-}
     depends_on:
       - collaboration
       - execution_api
     restart: unless-stopped
+
 volumes:
   postgres_data:
   redis_data:
