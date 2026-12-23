@@ -14,7 +14,7 @@ const newMote = () => ({
 });
 
 /** Dust drifting through the lamp's beam. Stops when off-screen, hidden or under reduced motion. */
-export default function LampDust() {
+export default function HeroDust() {
   const ref = useRef(null);
 
   useEffect(() => {
@@ -52,7 +52,7 @@ export default function LampDust() {
         // Brightest partway down, fading at the ends and sides of the beam.
         const light = Math.sin(Math.PI * mote.along) * Math.max(0, 1 - across * across);
         ctx.beginPath();
-        ctx.fillStyle = `rgba(255, 214, 158, ${0.65 * light})`;
+        ctx.fillStyle = `rgba(255, 255, 255, ${0.65 * light})`;
         ctx.arc(x, y, mote.size, 0, Math.PI * 2);
         ctx.fill();
       }

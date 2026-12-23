@@ -22,25 +22,20 @@
   --hero-height: clamp(560px, 78vh, 880px);
   container-type: inline-size;
   position: relative; display: flex; flex-direction: column; overflow: hidden; isolation: isolate;
-  height: var(--hero-height); border-radius: 24px; background: #0b0807;
+  height: var(--hero-height); border-radius: 24px; background: #000000;
 }
-/* Sized like the photo, so the glow and dust stay on the lamp at any width. */
+/* Sized by height, so the lamp and notebook both show above the headline on wide screens.
+   The photo's edges are faded to black. The dust shares this box, so it stays in the lamplight. */
 .hero-photo {
   position: absolute; z-index: -2; top: 0; left: 50%; aspect-ratio: 2200 / 1361;
-  width: max(100%, calc(var(--hero-height) * 1.617)); translate: -50% 0; transform-origin: 46% 15%;
-  animation: push-in 24s var(--ease-out) both;
+  width: calc(var(--hero-height) * 1.73); translate: -50% 0;
 }
 .hero-photo img, .hero-dust { position: absolute; inset: 0; width: 100%; height: 100%; }
-.hero-glow {
-  position: absolute; inset: 0; mix-blend-mode: screen;
-  background: radial-gradient(38% 46% at 50% 34%, rgb(233 152 60 / .3), transparent 70%);
-  animation: lamp 7s ease-in-out infinite;
-}
 .hero-shade {
   position: absolute; z-index: -1; inset: 0;
   background:
-    linear-gradient(0deg, rgb(11 8 7 / .82), transparent 45%),
-    linear-gradient(90deg, rgb(11 8 7 / .66), transparent 46%);
+    linear-gradient(0deg, rgb(0 0 0 / .82), transparent 45%),
+    linear-gradient(90deg, rgb(0 0 0 / .66), transparent 46%);
 }
 .hero-nav { padding: 22px 26px 0; }
 .hero-middle { flex: 1; display: flex; align-items: flex-end; justify-content: space-between; gap: 32px; min-height: 0; padding: 0 28px 30px; }
@@ -53,14 +48,14 @@
 
 .demo {
   width: min(100%, 25.5rem); flex: none; overflow: hidden; align-self: center;
-  border: 1px solid rgb(255 226 190 / .14); border-radius: var(--radius);
-  background: rgb(21 17 15 / .93); box-shadow: 0 24px 50px -20px rgb(0 0 0 / .8);
+  border: 1px solid rgb(255 255 255 / .13); border-radius: var(--radius);
+  background: rgb(8 8 8 / .92); box-shadow: 0 24px 50px -20px rgb(0 0 0 / .8);
   font-family: var(--mono); font-size: 13px;
 }
 .demo-bar { display: flex; justify-content: space-between; gap: 12px; padding: 11px 16px; border-bottom: 1px solid var(--line); color: var(--ink-soft); font-size: 12px; }
 .demo-code { padding: 12px 0; counter-reset: line; }
 .demo-code li { height: 22px; padding-left: 44px; position: relative; line-height: 22px; white-space: pre; counter-increment: line; }
-.demo-code li::before { content: counter(line); position: absolute; left: 0; width: 28px; color: #7d7064; text-align: right; }
+.demo-code li::before { content: counter(line); position: absolute; left: 0; width: 28px; color: #6e6e6e; text-align: right; }
 .code-keyword { color: #f0a35e; }
 .code-function { color: #e8cf9a; }
 .code-number { color: #a9c98f; }
@@ -81,7 +76,7 @@
 .url-field:focus-within { border-color: var(--accent); }
 .url-field > span { color: var(--ink-soft); }
 .url-field input { flex: 1; min-width: 0; height: 36px; padding: 0; border: 0; outline: 0; background: none; }
-.url-field input::placeholder { color: #8d8073; }
+.url-field input::placeholder { color: #808080; }
 .url-field .button { font-family: var(--sans); }
 .start-custom strong { color: var(--ink); font-family: var(--mono); font-weight: 500; overflow-wrap: anywhere; }
 
@@ -99,8 +94,6 @@
 .fork-tree ul li:not(:last-child)::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; border-left: 1.5px solid var(--accent); }
 .landing-footer { max-width: 1240px; margin: 0 auto; padding: 24px 28px 34px; border-top: 1px solid var(--line); color: var(--ink-soft); font-size: 14px; }
 
-@keyframes push-in { from { transform: scale(1.09); } to { transform: none; } }
-@keyframes lamp { 0%, 100% { opacity: .8; } 35% { opacity: 1; } 60% { opacity: .88; } }
 
 /* Room */
 .room { display: flex; flex-direction: column; gap: var(--gap); height: 100dvh; padding: 0 var(--gap) var(--gap); }
@@ -119,7 +112,7 @@
 .actions-error { color: var(--danger); font-size: 13px; }
 .language-select {
   height: 38px; padding: 0 36px 0 16px; border: 1px solid var(--line-strong); border-radius: 99px; appearance: none;
-  background: var(--panel-raised) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23b5a899' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 8 5 5 5-5'/%3E%3C/svg%3E") no-repeat right 13px center / 15px;
+  background: var(--panel-raised) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23a3a3a3' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 8 5 5 5-5'/%3E%3C/svg%3E") no-repeat right 13px center / 15px;
   font-size: 14px; font-weight: 600;
 }
 .language-select:hover:not(:disabled) { border-color: var(--ink-soft); }
@@ -132,11 +125,10 @@
 .room-panel:focus-within { border-color: var(--line-strong); }
 .editor-panel { grid-row: 1 / -1; }
 .panel-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex: none; height: 40px; padding: 0 16px; border-bottom: 1px solid var(--line); font-size: 13px; font-weight: 600; }
-.panel-title small { color: var(--ink-soft); font-size: 12px; font-weight: 400; }
 .panel-title .file-name { font-family: var(--mono); font-weight: 500; }
 .editor-body { flex: 1; min-height: 0; }
 .room-panel textarea, .room-panel pre { flex: 1; width: 100%; min-height: 0; margin: 0; padding: 14px 16px; overflow: auto; border: 0; outline: 0; resize: none; background: none; font: 14px/1.6 var(--mono); }
-.room-panel textarea::placeholder { color: #8d8073; }
+.room-panel textarea::placeholder { color: #8f8f8f; }
 .room-panel pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .room-panel pre.is-idle { color: var(--ink-soft); }
 
@@ -178,6 +170,5 @@
   .language-select { flex: 1; min-width: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .hero-photo, .hero-glow { animation: none; }
   .button { transition: none; }
 }

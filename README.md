@@ -93,7 +93,10 @@ The browser talks only to the frontend, which proxies both services.
 
 **Good to know**
 * Free tunnels close after 60 minutes. Run the `ssh` command again to get a new link. Rooms are kept, so the same room names still work at the new address.
-* After changing frontend code, stop the share command with `Ctrl+C` and run it again.
+* After changing frontend code, update the share version with this command, then reload the page. The tunnel can stay open:
+  ```bash
+  docker compose exec frontend npm run build
+  ```
 
 **If something goes wrong**
 * **"Blocked request. This host is not allowed":** Pinggy gave you an address the app doesn't recognise. Create a file named `.env` next to `docker-compose.yml` containing the hostname, without `https://`:
@@ -102,7 +105,16 @@ The browser talks only to the frontend, which proxies both services.
   ```
   Then run `docker compose up -d frontend` and repeat step 2. This also works for other tunnel providers.
 * **The link opens but shows an error from Pinggy:** check that step 2 is still running and that the tunnel uses port 4173.
-* **Port 4173 is already in use:** the share version is already running, so skip step 2. To rebuild it, run `docker compose restart frontend` first.
+* **Port 4173 is already in use:** the share version is already running, so skip step 2.
+
+### Make changes
+
+* **Frontend:** `http://localhost:5173` updates by itself.
+* **Python:** restart the services to load your changes:
+  ```bash
+  docker compose restart collaboration execution_api execution_worker
+  ```
+* **Logo:** replace `logo2.svg`, `favicon.ico` and `apple-touch-icon.png` in `frontend/public`, then raise the `v` number in `frontend/index.html` so browsers load the new tab icon.
 
 ### Tests
 

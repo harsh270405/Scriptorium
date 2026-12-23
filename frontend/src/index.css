@@ -2,21 +2,20 @@
 @font-face { font-family: Figtree; src: url('./assets/fonts/figtree-var.woff2') format('woff2'); font-weight: 300 900; font-display: swap; }
 @font-face { font-family: 'JetBrains Mono'; src: url('./assets/fonts/jetbrains-mono-var.woff2') format('woff2'); font-weight: 100 800; font-display: swap; }
 
-/* A desk after dark: warm near-black, cream ink, lamp amber. */
+/* Black surfaces and neutral greys. The only colour is the lamp amber. */
 :root {
-  --ground: #100d0b;
-  --panel: #1a1613;
-  --panel-raised: #26201b;
-  --editor: #15110f;
-  --line: #322a24;
-  --line-strong: #4b4037;
-  --ink: #f3ebdf;
-  --ink-soft: #b5a899;
+  --ground: #000000;
+  --panel: #0e0e0e;
+  --panel-raised: #1a1a1a;
+  --line: #232323;
+  --line-strong: #3a3a3a;
+  --ink: #ededed;
+  --ink-soft: #a3a3a3;
   --accent: #e3953a;
   --accent-bright: #f2ab57;
   --accent-ink: #2b1d0e;
   --danger: #f2a093;
-  --danger-ground: #43201b;
+  --danger-ground: #3a1614;
   --radius: 18px;
   --gap: 10px;
   --sans: Figtree, ui-sans-serif, system-ui, sans-serif;
@@ -32,6 +31,15 @@
   accent-color: var(--accent);
   scrollbar-color: var(--line-strong) transparent;
   -webkit-font-smoothing: antialiased;
+}
+
+/* Rooms use a softer charcoal, which is easier on the eyes than pure black. */
+:root:has(.room, .room-message) {
+  --ground: #111111;
+  --panel-raised: #242424;
+  --editor: #181818;
+  --line: #2c2c2c;
+  --line-strong: #454545;
 }
 
 * { box-sizing: border-box; }

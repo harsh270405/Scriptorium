@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import HeroDust from './HeroDust';
 import heroDesk from './assets/hero-desk.webp';
 import HeroDemo from './HeroDemo';
-import LampDust from './LampDust';
 import { ArrowRight, Logo } from './icons';
 import { LANGUAGES } from './languages';
 import { toRoomId } from './roomNames';
@@ -27,8 +27,7 @@ export default function Home() {
       <section className="hero">
         <div className="hero-photo" aria-hidden="true">
           <img src={heroDesk} alt="" width="2200" height="1361" fetchPriority="high" />
-          <div className="hero-glow" />
-          <LampDust />
+          <HeroDust />
         </div>
         <div className="hero-shade" aria-hidden="true" />
         <header className="hero-nav"><Logo /></header>

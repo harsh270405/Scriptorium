@@ -163,7 +163,7 @@ function Room({ roomId }) {
           </div>
         </section>
         <section className="room-panel">
-          <label className="panel-title" htmlFor="stdin">Input <small>Only you see this</small></label>
+          <label className="panel-title" htmlFor="stdin">Input</label>
           <textarea
             id="stdin"
             value={stdin}
@@ -173,7 +173,7 @@ function Room({ roomId }) {
           />
         </section>
         <section className="room-panel" aria-label="Output">
-          <div className="panel-title">Output <small>Only you see this</small></div>
+          <div className="panel-title">Output</div>
           <pre className={output === IDLE_OUTPUT || isRunning ? 'is-idle' : undefined} aria-live="polite">{output}</pre>
         </section>
       </div>
