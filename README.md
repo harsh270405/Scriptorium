@@ -63,25 +63,46 @@ The browser talks only to the frontend, which proxies both services.
 
 4. **Open** `http://localhost:5173`.
 
-### Share through a tunnel
+### Share with friends using Pinggy
 
-With the app running, build and serve a compressed version, which loads much faster over a tunnel than the development server:
+[Pinggy](https://pinggy.io) gives the app on your computer a temporary public link. It needs no account or installation, only the `ssh` command, which is included with Windows 10 and 11, macOS and most Linux systems.
 
-```bash
-docker compose exec frontend npm run share
-```
+1. **Start the app**, if it isn't running already:
+   ```bash
+   docker compose up -d
+   ```
 
-Then open one tunnel to port 4173. For example, with [Pinggy](https://pinggy.io):
+2. **Start the share version** and leave this terminal open. It is compressed, so it loads much faster over a tunnel than the development server:
+   ```bash
+   docker compose exec frontend npm run share
+   ```
+   Wait until it shows port 4173, then check that `http://localhost:4173` opens.
 
-```bash
-ssh -p 443 -R0:localhost:4173 free.pinggy.io
-```
+3. **Open the tunnel** in a second terminal, and leave that open too:
+   ```bash
+   ssh -p 443 -R0:localhost:4173 free.pinggy.io
+   ```
+   * If it asks whether you want to continue connecting, type `yes`.
+   * If it asks for a password, press Enter.
 
-Run the share command again after changing frontend code.
+4. **Share the link.** Pinggy prints a public address. Open the `https://` one, create a room, and use **Copy link** to invite people.
 
-For another tunnel provider, set `TUNNEL_HOST` to the hostname it gives you before starting the frontend.
+5. **Stop sharing** by pressing `Ctrl+C` in the tunnel terminal.
 
-While the tunnel is open, anyone with the link can use the app and run code in the sandbox on your computer. This is a development setup, so close the tunnel when you are done.
+**While the tunnel is open, anyone with the link can use the app and run code in the sandbox on your computer.** This is a development setup, so only share the link with people you trust.
+
+**Good to know**
+* Free tunnels close after 60 minutes. Run the `ssh` command again to get a new link. Rooms are kept, so the same room names still work at the new address.
+* After changing frontend code, stop the share command with `Ctrl+C` and run it again.
+
+**If something goes wrong**
+* **"Blocked request. This host is not allowed":** Pinggy gave you an address the app doesn't recognise. Create a file named `.env` next to `docker-compose.yml` containing the hostname, without `https://`:
+  ```
+  TUNNEL_HOST=your-address.example.com
+  ```
+  Then run `docker compose up -d frontend` and repeat step 2. This also works for other tunnel providers.
+* **The link opens but shows an error from Pinggy:** check that step 2 is still running and that the tunnel uses port 4173.
+* **Port 4173 is already in use:** the share version is already running, so skip step 2. To rebuild it, run `docker compose restart frontend` first.
 
 ### Tests
 
