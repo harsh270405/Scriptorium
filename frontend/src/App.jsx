@@ -8,7 +8,7 @@ const EditorRoom = lazy(() => import('./EditorRoom'));
 function App() {
   return (
     <BrowserRouter>
-      <Suspense fallback={<main className="room-error"><p>Opening room...</p></main>}>
+      <Suspense fallback={<main className="room-message"><p>Opening room...</p></main>}>
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/:roomId" element={<EditorRoom />} />

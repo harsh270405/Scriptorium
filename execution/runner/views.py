@@ -2,9 +2,11 @@ import json
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from celery.result import AsyncResult
+from .languages import LANGUAGES
 from .tasks import execute_code
 
-SUPPORTED_LANGUAGES = {"python", "java", "cpp", "javascript", "node"}
+# Older clients may still send "node" for JavaScript.
+SUPPORTED_LANGUAGES = {*LANGUAGES, "node"}
 
 @csrf_exempt
 def submit_job(request):

@@ -6,39 +6,13 @@ from functools import lru_cache
 import docker
 from celery import shared_task
 
+from .languages import LANGUAGES, prepare_image
+
 COMPILE_SECONDS = 15
 RUN_SECONDS = 8
 MAX_OUTPUT_BYTES = 64 * 1024
 # The container stops itself even if the worker dies before removing it.
 CONTAINER_SECONDS = COMPILE_SECONDS + RUN_SECONDS + 20
-
-LANGUAGES = {
-    "java": {
-        "image": "eclipse-temurin:17-alpine",
-        "file": "Main.java",
-        "compile": "javac -d /tmp Main.java",
-        "run": "java -cp /tmp Main",
-    },
-    "python": {
-        "image": "python:3.11-alpine",
-        "file": "script.py",
-        "compile": None,
-        "run": "python -B script.py",
-    },
-    "cpp": {
-        "image": "gcc:12",
-        "file": "main.cpp",
-        "compile": "g++ -O2 main.cpp -o /tmp/a.out",
-        "run": "/tmp/a.out",
-    },
-    "javascript": {
-        "image": "node:18-alpine",
-        "file": "main.js",
-        "compile": None,
-        "run": "node main.js",
-    },
-}
-
 
 @lru_cache(maxsize=1)
 def docker_client():
@@ -110,20 +84,16 @@ def error(*parts):
 @shared_task
 def execute_code(language, code, stdin_data):
     # Jobs queued by older clients may still say "node".
-    config = LANGUAGES.get("javascript" if language == "node" else language)
+    language = "javascript" if language == "node" else language
+    config = LANGUAGES.get(language)
     if config is None:
         return error("Unsupported language.")
 
     container = None
     try:
         client = docker_client()
-        try:
-            client.images.get(config["image"])
-        except docker.errors.ImageNotFound:
-            client.images.pull(config["image"])
-
         container = client.containers.create(
-            config["image"],
+            prepare_image(client, language),
             entrypoint=["sleep", str(CONTAINER_SECONDS)],
             mem_limit='512m',
             nano_cpus=1_000_000_000,
@@ -139,7 +109,7 @@ def execute_code(language, code, stdin_data):
         if not container.put_archive('/', build_archive(files)):
             return error("Could not prepare the execution workspace.")
 
-        if config["compile"]:
+        if "compile" in config:
             exit_code, output, problem = run_step(container, config["compile"], COMPILE_SECONDS)
             if problem or exit_code != 0:
                 return error("Compilation failed.", output, problem)

@@ -11,7 +11,10 @@ from pycrdt import Doc, Text
 
 from .models import ROOM_ID_MAX_LENGTH, Room, default_expiration
 
-LANGUAGES = {'java', 'python', 'cpp', 'javascript'}
+# Keep in step with execution/runner/languages.py and frontend/src/languages.js.
+LANGUAGES = {
+    'java', 'python', 'cpp', 'c', 'javascript', 'typescript', 'go', 'rust', 'csharp',
+}
 MAX_CODE_LENGTH = 200_000
 # Yjs keeps small records of deleted text, so the stored state can be larger
 # than the visible code. This bounds that history.

@@ -1,9 +1,48 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap');
+@font-face { font-family: 'Bricolage Grotesque'; src: url('./assets/fonts/bricolage-grotesque-var.woff2') format('woff2'); font-weight: 200 800; font-stretch: 75% 100%; font-display: swap; }
+@font-face { font-family: Figtree; src: url('./assets/fonts/figtree-var.woff2') format('woff2'); font-weight: 300 900; font-display: swap; }
+@font-face { font-family: 'JetBrains Mono'; src: url('./assets/fonts/jetbrains-mono-var.woff2') format('woff2'); font-weight: 100 800; font-display: swap; }
 
-:root { font-family: Manrope, Arial, sans-serif; color: #e9edf6; background: #0c1020; font-synthesis: none; }
+/* A desk after dark: warm near-black, cream ink, lamp amber. */
+:root {
+  --ground: #100d0b;
+  --panel: #1a1613;
+  --panel-raised: #26201b;
+  --editor: #15110f;
+  --line: #322a24;
+  --line-strong: #4b4037;
+  --ink: #f3ebdf;
+  --ink-soft: #b5a899;
+  --accent: #e3953a;
+  --accent-bright: #f2ab57;
+  --accent-ink: #2b1d0e;
+  --danger: #f2a093;
+  --danger-ground: #43201b;
+  --radius: 18px;
+  --gap: 10px;
+  --sans: Figtree, ui-sans-serif, system-ui, sans-serif;
+  --display: 'Bricolage Grotesque', Figtree, sans-serif;
+  --mono: 'JetBrains Mono', ui-monospace, Consolas, monospace;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+  color-scheme: dark;
+  color: var(--ink);
+  background: var(--ground);
+  font-family: var(--sans);
+  font-synthesis: none;
+  accent-color: var(--accent);
+  scrollbar-color: var(--line-strong) transparent;
+  -webkit-font-smoothing: antialiased;
+}
+
 * { box-sizing: border-box; }
-body { margin: 0; min-width: 320px; min-height: 100vh; }
-button, input, select, textarea { font: inherit; }
-button { cursor: pointer; }
+body { margin: 0; min-width: 320px; }
+h1, h2, p, ul, ol, figure { margin: 0; }
+ul, ol { padding: 0; list-style: none; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button, select { cursor: pointer; }
+input, textarea { caret-color: var(--accent); }
 a { color: inherit; text-decoration: none; }
-#root { min-height: 100vh; }
+::selection { background: rgb(227 149 58 / 0.35); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

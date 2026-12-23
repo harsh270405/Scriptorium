@@ -5,7 +5,7 @@ Scriptorium is a shared code editor for solving competitive programming problems
 ## ✨ Features
 
 * **Real-time editing:** Simultaneous edits are merged, including edits made while briefly offline.
-* **Run code in the room:** Java, Python, C++ and JavaScript, with standard input. Input and output are visible only to the person running.
+* **Run code in the room:** C++, C, Java, Python, JavaScript, TypeScript, Go, Rust and C#, with standard input. Input and output are visible only to the person running.
 * **Custom URLs:** Open `/any-name` to create that room, or to join it if it already exists.
 * **Forks:** Fork copies a room to a new URL: `abc` becomes `abc_(1)`, then `abc_(2)`. Forks can be forked too (`abc_(1)_(1)`) and link back to their parent.
 * **Temporary rooms:** A room is deleted 24 hours after its last edit, and its URL can then be used again.
@@ -50,19 +50,16 @@ The browser talks only to the frontend, which proxies both services.
    cd Scriptorium
    ```
 
-2. **Download the sandbox images** (optional, but otherwise the first run in each language is slow):
-   ```bash
-   docker pull eclipse-temurin:17-alpine
-   docker pull python:3.11-alpine
-   docker pull gcc:12
-   docker pull node:18-alpine
-   ```
-
-3. **Build and run:**
+2. **Build and run:**
    ```bash
    docker compose up --build
    ```
    Database migrations are applied automatically.
+
+3. **Prepare the languages** (optional, but otherwise the first run in each language is slow). With the app running, this downloads and builds the sandboxes, which take about 6 GB of disk space:
+   ```bash
+   docker compose exec execution_worker python manage.py prepare_languages
+   ```
 
 4. **Open** `http://localhost:5173`.
 
@@ -92,3 +89,11 @@ While the tunnel is open, anyone with the link can use the app and run code in t
 docker compose exec collaboration python manage.py test
 docker compose exec execution_worker python manage.py test
 ```
+
+### Add a language
+
+Add it to `execution/runner/languages.py`, `LANGUAGES` in `collaboration/editor/rooms.py`, and `frontend/src/languages.js`, then add a program for it in `execution/runner/tests.py`.
+
+## Credits
+
+The landing page photo is by [Calvin Wise on Unsplash](https://unsplash.com/photos/desk-with-lamp-sketchbook-pencils-and-eraser-6hVS5dXige8). See `frontend/src/assets/CREDITS.md` for the photo and font licences.

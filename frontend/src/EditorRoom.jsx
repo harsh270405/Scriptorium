@@ -2,16 +2,18 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import Editor from '@monaco-editor/react';
 import { MonacoBinding } from 'y-monaco';
+import { ArrowLeft, Check, Fork, LinkIcon, Logo, Play } from './icons';
+import { LANGUAGES } from './languages';
 import monaco from './monaco';
 import { shareLink } from './roomNames';
 import { runCode } from './runCode';
 import { useRoom } from './useRoom';
 
-const LANGUAGES = {
-  java: { label: 'Java 17', file: 'Main.java' },
-  python: { label: 'Python 3.11', file: 'script.py' },
-  cpp: { label: 'C++ (GCC 12)', file: 'main.cpp' },
-  javascript: { label: 'JavaScript (Node 18)', file: 'main.js' },
+const IDLE_OUTPUT = 'Run the code to see its output here.';
+const CONNECTION_LABELS = {
+  connecting: 'Connecting',
+  reconnecting: 'Reconnecting',
+  disconnected: 'Disconnected',
 };
 
 export default function EditorRoom() {
@@ -27,7 +29,7 @@ function Room({ roomId }) {
     doc, connection, isReady, language, setLanguage, parent, error, fork, forkState,
   } = useRoom(roomId, openRoom);
   const [stdin, setStdin] = useState('');
-  const [output, setOutput] = useState('Run your code to see output here.');
+  const [output, setOutput] = useState(IDLE_OUTPUT);
   const [isRunning, setIsRunning] = useState(false);
   const [copied, setCopied] = useState(false);
   const runRef = useRef(null);
@@ -72,26 +74,60 @@ function Room({ roomId }) {
 
   if (error && !isReady) {
     return (
-      <main className="room-error">
+      <main className="room-message">
         <h1>Room unavailable</h1>
         <p>{error.detail}</p>
-        {error.parent && <Link to={`/${error.parent}`}>← Go to parent {error.parent}</Link>}
-        <Link to="/">Back home</Link>
+        <nav>
+          {error.parent && (
+            <Link className="button button-accent" to={`/${error.parent}`}><ArrowLeft /><span>Go to {error.parent}</span></Link>
+          )}
+          <Link className="button" to="/">Home page</Link>
+        </nav>
       </main>
     );
   }
 
   return (
-    <main className="workspace">
-      <header className="workspace-header">
-        <Link to="/" className="workspace-brand">
-          <span className="brand-mark">&lt;/&gt;</span> Scriptorium
-        </Link>
-        <div className="room-meta">
-          <span className={`connection-dot ${connection}`} /> {isLive ? 'Live' : connection}
+    <main className="room">
+      <header className="room-bar">
+        <div className="room-identity">
+          <Link to="/" aria-label="Scriptorium home"><Logo /></Link>
+          <h1 title={roomId}>{roomId}</h1>
+          <span role="status">
+            {!isLive && <span className={`connection ${connection}`}>{CONNECTION_LABELS[connection]}</span>}
+          </span>
         </div>
-        <div className="room-name">
-          <span>ROOM</span><strong>{roomId}</strong>
+        <div className="room-run">
+          <select
+            className="language-select"
+            aria-label="Language"
+            value={language}
+            disabled={!isLive}
+            onChange={(event) => setLanguage(event.target.value)}
+          >
+            {Object.entries(LANGUAGES).map(([id, { name, version }]) => (
+              <option key={id} value={id}>{name} ({version})</option>
+            ))}
+          </select>
+          <button type="button" className="button button-accent" onClick={handleRun} disabled={isRunning || !isReady}>
+            <Play /> {isRunning ? 'Running...' : 'Run code'}
+          </button>
+        </div>
+        <div className="room-actions">
+          {forkState.error && <span className="actions-error" role="alert">{forkState.error}</span>}
+          {parent && (parent.active
+            ? (
+              <Link className="button parent-link" to={`/${parent.room_id}`} title={`Back to parent: ${parent.room_id}`}>
+                <ArrowLeft /><span>{parent.room_id}</span>
+              </Link>
+            )
+            : <span className="parent-expired" title={`${parent.room_id} has expired`}>Parent expired</span>)}
+          <button type="button" className="button" onClick={fork} disabled={!isLive || forkState.pending} title="Copy this code into a new room">
+            <Fork /> {forkState.pending ? 'Forking...' : 'Fork'}
+          </button>
+          <button type="button" className="button" onClick={copyLink}>
+            {copied ? <><Check /> Copied</> : <><LinkIcon /> Copy link</>}
+          </button>
         </div>
       </header>
 
@@ -101,66 +137,46 @@ function Room({ roomId }) {
         </p>
       )}
 
-      <section className="workspace-toolbar">
-        <label className="language-select">
-          Language
-          <select value={language} disabled={!isLive} onChange={(event) => setLanguage(event.target.value)}>
-            {Object.entries(LANGUAGES).map(([id, { label }]) => <option key={id} value={id}>{label}</option>)}
-          </select>
-        </label>
-        <button className="button button-run" onClick={handleRun} disabled={isRunning || !isReady}>
-          {isRunning ? 'Running...' : isReady ? '▶ Run code' : 'Syncing...'}
-        </button>
-        <div className="toolbar-actions">
-          {forkState.error && <span className="toolbar-error" role="alert">{forkState.error}</span>}
-          {parent && (parent.active
-            ? <Link className="toolbar-button" to={`/${parent.room_id}`} title={`Back to ${parent.room_id}`}>← Parent: {parent.room_id}</Link>
-            : <span className="toolbar-button is-disabled" title={`${parent.room_id} has expired`}>Parent expired</span>)}
-          <button className="toolbar-button" onClick={fork} disabled={!isLive || forkState.pending} title="Copy this code into a new room">
-            {forkState.pending ? 'Forking...' : 'Fork'}
-          </button>
-          <button className="toolbar-button" onClick={copyLink}>{copied ? 'Copied' : 'Copy room link'}</button>
-        </div>
-      </section>
-
-      <section className="editor-layout">
-        <div className="editor-pane">
-          <div className="pane-label">
-            EDITOR <span>{isReady ? LANGUAGES[language].file : 'connecting...'}</span>
-          </div>
-          <Editor
-            height="100%"
-            theme="vs-dark"
-            language={language}
-            onMount={handleEditorMount}
-            options={{
-              minimap: { enabled: false },
-              fontSize: 14,
-              padding: { top: 16 },
-              automaticLayout: true,
-              placeholder: 'Write your code here',
-              readOnly: !isReady,
-            }}
-          />
-        </div>
-
-        <aside className="io-pane">
-          <section className="input-pane">
-            <div className="pane-label">STANDARD INPUT <span>only you see this</span></div>
-            <textarea
-              value={stdin}
-              onChange={(event) => setStdin(event.target.value)}
-              placeholder="Type input for your program..."
-              aria-label="Standard input"
-              spellCheck="false"
+      <div className="room-panels">
+        <section className="room-panel editor-panel" aria-label="Code">
+          <div className="panel-title"><span className="file-name">{LANGUAGES[language].file}</span></div>
+          <div className="editor-body">
+            <Editor
+              height="100%"
+              theme="scriptorium"
+              language={language}
+              onMount={handleEditorMount}
+              loading="Loading editor..."
+              options={{
+                minimap: { enabled: false },
+                fontFamily: "'JetBrains Mono', Consolas, monospace",
+                fontLigatures: false,
+                fontSize: 14,
+                lineHeight: 22,
+                padding: { top: 14, bottom: 14 },
+                automaticLayout: true,
+                scrollBeyondLastLine: false,
+                placeholder: 'Write your code here',
+                readOnly: !isReady,
+              }}
             />
-          </section>
-          <section className="output-pane">
-            <div className="pane-label">OUTPUT <span>only you see this</span></div>
-            <pre>{output}</pre>
-          </section>
-        </aside>
-      </section>
+          </div>
+        </section>
+        <section className="room-panel">
+          <label className="panel-title" htmlFor="stdin">Input <small>Only you see this</small></label>
+          <textarea
+            id="stdin"
+            value={stdin}
+            onChange={(event) => setStdin(event.target.value)}
+            placeholder="Type or paste the test input"
+            spellCheck="false"
+          />
+        </section>
+        <section className="room-panel" aria-label="Output">
+          <div className="panel-title">Output <small>Only you see this</small></div>
+          <pre className={output === IDLE_OUTPUT || isRunning ? 'is-idle' : undefined} aria-live="polite">{output}</pre>
+        </section>
+      </div>
     </main>
   );
 }

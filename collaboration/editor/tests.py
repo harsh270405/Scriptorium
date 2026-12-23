@@ -165,7 +165,9 @@ class ConsumerTests(TransactionTestCase):
             self.assertEqual(await two.receive_from(), update)
             self.assertTrue(await one.receive_nothing())  # No echo to the sender.
 
-            for language in ('cpp', 'javascript'):
+            # Unknown languages are ignored, so the next message is a known one.
+            await one.send_json_to({'type': 'set_language', 'language': 'cobol'})
+            for language in sorted(rooms.LANGUAGES - {'javascript'}) + ['javascript']:
                 await one.send_json_to({'type': 'set_language', 'language': language})
                 for socket in (one, two):
                     self.assertEqual((await socket.receive_json_from())['language'], language)
