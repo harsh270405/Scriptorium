@@ -27,7 +27,6 @@ export function useRoom(roomId, { onOpen, onForked }) {
   const [connection, setConnection] = useState('connecting');
   const [isReady, setIsReady] = useState(false);
   const [language, setLanguageState] = useState('java');
-  const [parent, setParent] = useState(null);
   const [error, setError] = useState(null);
   const [forkState, setForkState] = useState({ pending: false, error: '' });
   const connectionRef = useRef(null);
@@ -162,7 +161,6 @@ export function useRoom(roomId, { onOpen, onForked }) {
         const isFirst = !generation;
         generation = data.generation;
         setLanguageState(data.language);
-        setParent(data.parent);
         if (isFirst) handleOpen(generation);
       } else if (data.type === 'language') {
         setLanguageState(data.language);
@@ -255,5 +253,5 @@ export function useRoom(roomId, { onOpen, onForked }) {
     if (connectionRef.current?.send({ type: 'fork' })) setForkState({ pending: true, error: '' });
   }, []);
 
-  return { doc, presence, connection, isReady, language, setLanguage, parent, error, fork, forkState };
+  return { doc, presence, connection, isReady, language, setLanguage, error, fork, forkState };
 }

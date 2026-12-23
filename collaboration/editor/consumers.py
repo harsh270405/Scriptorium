@@ -33,7 +33,6 @@ class EditorConsumer(AsyncWebsocketConsumer):
             # Read again now that broadcasts reach us, so no update is missed.
             room, _ = await database_sync_to_async(rooms.open_room)(self.room_id)
             self.generation = room.created_at
-            parent = await database_sync_to_async(rooms.parent_info)(self.room_id)
         except rooms.RoomError as error:
             await self.fail(error)
             return
@@ -42,7 +41,6 @@ class EditorConsumer(AsyncWebsocketConsumer):
             'type': 'room',
             'language': room.language,
             'generation': self.generation.isoformat(),
-            'parent': parent,
         })
         await self.send(bytes_data=bytes(room.yjs_state or b'\x00\x00'))
         # The others answer with their names and cursors.

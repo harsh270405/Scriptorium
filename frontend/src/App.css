@@ -125,7 +125,6 @@ button.person:hover { background: var(--panel-raised); }
 .room-actions .button { padding: 0 14px; }
 .parent-link { flex: 0 1 auto; min-width: 46px; max-width: 230px; }
 .parent-link span { overflow: hidden; text-overflow: ellipsis; }
-.parent-expired { color: var(--ink-soft); font-size: 13px; white-space: nowrap; }
 .actions-error { color: var(--danger); font-size: 13px; }
 .language-select {
   height: 38px; padding: 0 36px 0 16px; border: 1px solid var(--line-strong); border-radius: 99px; appearance: none;

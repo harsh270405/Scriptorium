@@ -57,7 +57,7 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
-  # Deletes rooms that have not been edited for 24 hours
+  # Deletes expired rooms every hour
   collaboration_cleanup:
     build:
       context: ./collaboration

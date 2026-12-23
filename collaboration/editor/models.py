@@ -17,7 +17,7 @@ class Room(models.Model):
     yjs_state = models.BinaryField(blank=True, null=True)
     # Also identifies this use of the URL: an expired URL can be used again.
     created_at = models.DateTimeField(auto_now_add=True)
-    # Pushed 24 hours ahead by every edit.
+    # Pushed 24 hours ahead by every edit in this room or its forks.
     expires_at = models.DateTimeField(default=default_expiration, db_index=True)
 
     @property

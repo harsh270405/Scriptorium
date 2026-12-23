@@ -33,7 +33,7 @@ function Room({ roomId }) {
   const navigate = useNavigate();
   const { open, copyTo, run, ...tests } = useTests(roomId);
   const {
-    doc, presence, connection, isReady, language, setLanguage, parent, error, fork, forkState,
+    doc, presence, connection, isReady, language, setLanguage, error, fork, forkState,
   } = useRoom(roomId, {
     onOpen: (generation) => {
       rememberRoom(roomId);
@@ -49,6 +49,7 @@ function Room({ roomId }) {
   const isLive = connection === 'live';
   const canRun = isReady && !tests.isRunning;
   const fileName = LANGUAGES[language].file;
+  const parentId = roomId.split('/').slice(0, -1).join('/'); // Lasts as long as its forks.
 
   const isEmpty = useSyncExternalStore(
     useCallback((notify) => {
@@ -156,13 +157,11 @@ function Room({ roomId }) {
         </div>
         <div className="room-actions">
           {forkState.error && <span className="actions-error" role="alert">{forkState.error}</span>}
-          {parent && (parent.active
-            ? (
-              <Link className="button parent-link" to={`/${parent.room_id}`} title={`Back to parent: ${parent.room_id}`}>
-                <ArrowLeft /><span>{parent.room_id}</span>
-              </Link>
-            )
-            : <span className="parent-expired" title={`${parent.room_id} has expired`}>Parent expired</span>)}
+          {parentId && (
+            <Link className="button parent-link" to={`/${parentId}`} title={`Back to parent: ${parentId}`}>
+              <ArrowLeft /><span>{parentId}</span>
+            </Link>
+          )}
           <button type="button" className="button" onClick={fork} disabled={!isLive || forkState.pending} title="Copy this code into a new room">
             <Fork /> {forkState.pending ? 'Forking...' : 'Fork'}
           </button>

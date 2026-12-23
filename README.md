@@ -9,7 +9,7 @@ Scriptorium is a shared code editor for solving competitive programming problems
 * **Test cases:** Save up to 10 sample inputs with their expected outputs, and check them all with one click or `Ctrl+Enter`. Only you see your tests and results.
 * **Custom URLs:** Open `/any-name` to create that room, or to join it if it already exists.
 * **Forks:** Fork copies a room to a new URL: `abc` becomes `abc/1`, then `abc/2`. Forks can be forked too (`abc/1/1`) and link back to their parent. Your tests are copied along.
-* **Temporary rooms:** A room is deleted 24 hours after its last edit, and its URL can then be used again. The front page lists the rooms you opened recently.
+* **Temporary rooms:** A room is deleted 24 hours after the last edit in it or any of its forks, and its URL can then be used again. The front page lists the rooms you opened recently.
 
 ## 🛠 Tech Stack
 

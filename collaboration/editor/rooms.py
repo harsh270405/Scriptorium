@@ -56,6 +56,12 @@ def parent_id(room_id):
     return room_id.rpartition('/')[0] or None
 
 
+def parents(room_id):
+    """Yield every room above this one, closest first."""
+    while room_id := parent_id(room_id):
+        yield room_id
+
+
 def is_valid_id(room_id):
     return len(room_id) <= ROOM_ID_MAX_LENGTH and bool(ROOM_ID_PATTERN.fullmatch(room_id))
 
@@ -67,17 +73,9 @@ def find_active(room_ids):
     ).values_list('room_id', flat=True))
 
 
-def parent_info(room_id):
-    parent = parent_id(room_id)
-    return parent and {'room_id': parent, 'active': bool(find_active([parent]))}
-
-
 def nearest_active_parent(room_id):
     """Return the closest room above this one that still exists, or None."""
-    parents = []
-    while room_id := parent_id(room_id):
-        parents.append(room_id)
-    return max(find_active(parents), key=len, default=None)
+    return max(find_active(parents(room_id)), key=len, default=None)
 
 
 def open_room(room_id):
@@ -114,6 +112,15 @@ def _lock_active(room_id, generation):
     return room
 
 
+def _extend_parents(room):
+    """Keep the rooms above this one for as long as it lasts, so its link back always works."""
+    # One at a time and upwards, so that simultaneous edits can't block each other.
+    for room_id in parents(room.room_id):
+        Room.objects.filter(
+            room_id=room_id, expires_at__lt=room.expires_at,
+        ).update(expires_at=room.expires_at)
+
+
 def apply_update(room_id, generation, update):
     """Merge a Yjs update into the stored document and extend the room."""
     if len(update) > MAX_STATE_BYTES:
@@ -134,6 +141,7 @@ def apply_update(room_id, generation, update):
         room.yjs_state = state
         room.expires_at = default_expiration()
         room.save(update_fields=['yjs_state', 'expires_at'])
+        _extend_parents(room)
 
 
 def set_language(room_id, generation, language):
@@ -142,6 +150,7 @@ def set_language(room_id, generation, language):
         room.language = language
         room.expires_at = default_expiration()
         room.save(update_fields=['language', 'expires_at'])
+        _extend_parents(room)
 
 
 def fork_room(room_id, generation):
@@ -150,20 +159,23 @@ def fork_room(room_id, generation):
         try:
             with transaction.atomic():
                 source = _lock_active(room_id, generation)
-                forks = Room.objects.filter(room_id__startswith=f'{room_id}/')
-                forks.filter(expires_at__lte=timezone.now()).delete()
-                taken = set(forks.values_list('room_id', flat=True))
+                # Includes expired forks. The hourly clean-up frees their numbers, because
+                # deleting them here could block someone who is forking a fork.
+                taken = set(Room.objects.filter(
+                    room_id__startswith=f'{room_id}/').values_list('room_id', flat=True))
                 number = 1
                 while f'{room_id}/{number}' in taken:
                     number += 1
                 fork_id = f'{room_id}/{number}'
                 if not is_valid_id(fork_id):
                     raise ForkFailed('This room cannot be forked any further.')
-                return Room.objects.create(
+                fork = Room.objects.create(
                     room_id=fork_id,
                     language=source.language,
                     yjs_state=source.yjs_state,
                 )
+                _extend_parents(fork)
+                return fork
         except IntegrityError:
             continue
     raise ForkFailed('Could not create a fork. Please try again.')

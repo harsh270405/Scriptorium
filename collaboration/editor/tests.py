@@ -100,16 +100,42 @@ class RoomTests(TestCase):
             [first.room_id, second.room_id, nested.room_id], ['abc/1', 'abc/2', 'abc/1/1'])
         self.assertEqual(nested.language, 'python')
         self.assertEqual(read_code('abc/1/1'), 'code')
-        self.assertEqual(rooms.parent_info('abc/1/1'), {'room_id': 'abc/1', 'active': True})
-        self.assertIsNone(rooms.parent_info('abc'))
 
         rooms.apply_update('abc/1', first.created_at, make_update('more'))
         self.assertEqual(read_code('abc'), 'code')
 
-        expire('abc/1')
-        self.assertFalse(rooms.parent_info('abc/1/1')['active'])
+        expire('abc/1/1'), expire('abc/1')
+        self.assertEqual(rooms.fork_room('abc', room.created_at).room_id, 'abc/3')
+        call_command('cleanup_expired_rooms', verbosity=0)
         self.assertEqual(rooms.fork_room('abc', room.created_at).room_id, 'abc/1')
         self.assertEqual(read_code('abc/1'), 'code')
+
+    def test_a_room_lasts_as_long_as_its_forks(self):
+        room = self.open()
+        first = rooms.fork_room('abc', room.created_at)
+        rooms.fork_room('abc', room.created_at)
+        nested = rooms.fork_room('abc/1', first.created_at)
+
+        def extended_by(edit, *arguments):
+            soon = timezone.now() + timedelta(minutes=5)
+            Room.objects.update(expires_at=soon)
+            edit(*arguments)
+            return sorted(Room.objects.filter(expires_at__gt=soon).values_list('room_id', flat=True))
+
+        def left_after(**time):
+            with patch('django.utils.timezone.now', return_value=timezone.now() + timedelta(**time)):
+                call_command('cleanup_expired_rooms', verbosity=0)
+            return sorted(Room.objects.values_list('room_id', flat=True))
+
+        update, family = make_update('x'), ['abc', 'abc/1', 'abc/1/1']
+        self.assertEqual(extended_by(rooms.apply_update, 'abc', room.created_at, update), ['abc'])
+        self.assertEqual(extended_by(rooms.apply_update, 'abc/1/1', nested.created_at, update), family)
+        self.assertEqual(extended_by(rooms.set_language, 'abc/1/1', nested.created_at, 'cpp'), family)
+        family.append('abc/1/1/1')
+        self.assertEqual(extended_by(rooms.fork_room, 'abc/1/1', nested.created_at), family)
+
+        self.assertEqual(left_after(minutes=10), family)  # Without abc/2.
+        self.assertEqual(left_after(hours=25), [])
 
     def test_missing_and_expired_forks_are_not_created(self):
         with self.assertRaises(rooms.ForkNotFound):
@@ -162,7 +188,7 @@ class ConsumerTests(TransactionTestCase):
         async def run():
             one, info, state = await self.join()
             two, _, _ = await self.join()
-            self.assertEqual((info['type'], info['parent'], state), ('room', None, b'\x00\x00'))
+            self.assertEqual((info['type'], state), ('room', b'\x00\x00'))
             self.assertEqual(await one.receive_json_from(), {'type': 'joined'})
 
             update = make_update('hello')
@@ -184,7 +210,6 @@ class ConsumerTests(TransactionTestCase):
 
             fork, info, state = await self.join(forked['room_id'])
             self.assertEqual(info['generation'], forked['generation'])
-            self.assertEqual(info['parent'], {'room_id': 'abc', 'active': True})
             self.assertEqual(info['language'], 'javascript')
             self.assertGreater(len(state), 2)
             for socket in (one, two, fork):
