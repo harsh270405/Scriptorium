@@ -1,68 +1,108 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import Editor from '@monaco-editor/react';
-import { MonacoBinding } from 'y-monaco';
-import { ArrowLeft, Check, Fork, LinkIcon, Logo, Play } from './icons';
+import { bindEditor } from './bindEditor';
+import { ArrowLeft, Check, Download, Fork, LinkIcon, Logo, Play } from './icons';
 import { LANGUAGES } from './languages';
-import monaco from './monaco';
-import { shareLink } from './roomNames';
-import { runCode } from './runCode';
+import './monaco';
+import People from './People';
+import { rememberRoom } from './recentRooms';
+import { OutputPanel, TestPanel } from './TestPanel';
 import { useRoom } from './useRoom';
+import { useTests } from './useTests';
 
-const IDLE_OUTPUT = 'Run the code to see its output here.';
+const STARTERS = import.meta.glob('./starters/*', { query: '?raw', import: 'default', eager: true });
+
 const CONNECTION_LABELS = {
   connecting: 'Connecting',
   reconnecting: 'Reconnecting',
   disconnected: 'Disconnected',
 };
 
+// iPhones zoom in on anything smaller than 16px when you start typing.
+const FONT_SIZE = matchMedia('(pointer: coarse)').matches ? 16 : 14;
+
 export default function EditorRoom() {
-  const { roomId } = useParams();
+  // Everything after the first slash, such as "two-sum/1".
+  const roomId = useParams()['*'].replace(/\/+$/, '');
   // The key gives every room, including a fresh fork, its own state.
   return <Room key={roomId} roomId={roomId} />;
 }
 
 function Room({ roomId }) {
   const navigate = useNavigate();
-  const openRoom = useCallback((id) => navigate(`/${id}`), [navigate]);
+  const { open, copyTo, run, ...tests } = useTests(roomId);
   const {
-    doc, connection, isReady, language, setLanguage, parent, error, fork, forkState,
-  } = useRoom(roomId, openRoom);
-  const [stdin, setStdin] = useState('');
-  const [output, setOutput] = useState(IDLE_OUTPUT);
-  const [isRunning, setIsRunning] = useState(false);
+    doc, presence, connection, isReady, language, setLanguage, parent, error, fork, forkState,
+  } = useRoom(roomId, {
+    onOpen: (generation) => {
+      rememberRoom(roomId);
+      open(generation);
+    },
+    onForked: (forkId, generation) => {
+      copyTo(forkId, generation);
+      navigate(`/${forkId}`);
+    },
+  });
   const [copied, setCopied] = useState(false);
-  const runRef = useRef(null);
+  const editorRef = useRef(null);
   const isLive = connection === 'live';
+  const canRun = isReady && !tests.isRunning;
+  const fileName = LANGUAGES[language].file;
 
-  useEffect(() => () => runRef.current?.abort(), []);
+  const isEmpty = useSyncExternalStore(
+    useCallback((notify) => {
+      const text = doc.getText('code');
+      text.observe(notify);
+      return () => text.unobserve(notify);
+    }, [doc]),
+    () => doc.getText('code').length === 0,
+  );
+
+  useEffect(() => {
+    document.title = `${roomId} · Scriptorium`;
+    return () => { document.title = 'Scriptorium'; };
+  }, [roomId]);
+
+  const handleRun = () => run({ language, code: doc.getText('code').toString() });
+
+  const handleKeyDown = useEffectEvent((event) => {
+    if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (canRun) handleRun();
+  });
+
+  useEffect(() => {
+    // Captured first, because the editor would add a line instead.
+    const onKeyDown = (event) => handleKeyDown(event);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, []);
 
   const handleEditorMount = (editor) => {
-    const model = editor.getModel();
-    // The binding removes itself when the editor disposes of this model.
-    new MonacoBinding(doc.getText('code'), model, new Set([editor]));
-    // Yjs positions count characters, so every client needs the same line
-    // endings. Monaco would otherwise use CRLF on Windows.
-    model.setEOL(monaco.editor.EndOfLineSequence.LF);
+    editorRef.current = editor;
+    bindEditor(editor, doc.getText('code'), presence);
   };
 
-  const handleRun = async () => {
-    const controller = new AbortController();
-    runRef.current = controller;
-    setIsRunning(true);
-    setOutput('Running...');
-    try {
-      const code = doc.getText('code').toString();
-      setOutput(await runCode({ language, code, stdin }, controller.signal));
-    } catch (problem) {
-      if (controller.signal.aborted) return;
-      setOutput(problem.message);
-    }
-    setIsRunning(false);
+  const insertStarter = () => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    const range = editor.getModel().getFullModelRange();
+    editor.executeEdits('starter', [{ range, text: STARTERS[`./starters/${fileName}`] }]);
+    editor.focus();
+  };
+
+  const download = () => {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([doc.getText('code').toString()], { type: 'text/plain' }));
+    link.download = fileName;
+    link.click();
+    URL.revokeObjectURL(link.href);
   };
 
   const copyLink = async () => {
-    const link = shareLink(roomId);
+    const link = `${window.location.origin}/${roomId}`;
     try {
       await navigator.clipboard.writeText(link);
       setCopied(true);
@@ -93,6 +133,7 @@ function Room({ roomId }) {
         <div className="room-identity">
           <Link to="/" aria-label="Scriptorium home"><Logo /></Link>
           <h1 title={roomId}>{roomId}</h1>
+          <People presence={presence} />
           <span role="status">
             {!isLive && <span className={`connection ${connection}`}>{CONNECTION_LABELS[connection]}</span>}
           </span>
@@ -109,8 +150,8 @@ function Room({ roomId }) {
               <option key={id} value={id}>{name} ({version})</option>
             ))}
           </select>
-          <button type="button" className="button button-accent" onClick={handleRun} disabled={isRunning || !isReady}>
-            <Play /> {isRunning ? 'Running...' : 'Run code'}
+          <button type="button" className="button button-accent" onClick={handleRun} disabled={!canRun} title="Ctrl+Enter">
+            <Play /> {tests.isRunning ? 'Running...' : 'Run code'}
           </button>
         </div>
         <div className="room-actions">
@@ -139,7 +180,16 @@ function Room({ roomId }) {
 
       <div className="room-panels">
         <section className="room-panel editor-panel" aria-label="Code">
-          <div className="panel-title"><span className="file-name">{LANGUAGES[language].file}</span></div>
+          <div className="panel-title">
+            <span className="file-name">{fileName}</span>
+            {isReady && (isEmpty
+              ? <button type="button" className="text-button" onClick={insertStarter}>Use starter code</button>
+              : (
+                <button type="button" className="icon-button" onClick={download} aria-label={`Download ${fileName}`} title={`Download ${fileName}`}>
+                  <Download />
+                </button>
+              ))}
+          </div>
           <div className="editor-body">
             <Editor
               height="100%"
@@ -151,8 +201,8 @@ function Room({ roomId }) {
                 minimap: { enabled: false },
                 fontFamily: "'JetBrains Mono', Consolas, monospace",
                 fontLigatures: false,
-                fontSize: 14,
-                lineHeight: 22,
+                fontSize: FONT_SIZE,
+                lineHeight: 1.57,
                 padding: { top: 14, bottom: 14 },
                 automaticLayout: true,
                 scrollBeyondLastLine: false,
@@ -162,20 +212,8 @@ function Room({ roomId }) {
             />
           </div>
         </section>
-        <section className="room-panel">
-          <label className="panel-title" htmlFor="stdin">Input</label>
-          <textarea
-            id="stdin"
-            value={stdin}
-            onChange={(event) => setStdin(event.target.value)}
-            placeholder="Type or paste the test input"
-            spellCheck="false"
-          />
-        </section>
-        <section className="room-panel" aria-label="Output">
-          <div className="panel-title">Output</div>
-          <pre className={output === IDLE_OUTPUT || isRunning ? 'is-idle' : undefined} aria-live="polite">{output}</pre>
-        </section>
+        <TestPanel {...tests} />
+        <OutputPanel {...tests} />
       </div>
     </main>
   );

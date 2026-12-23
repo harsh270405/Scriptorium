@@ -8,6 +8,8 @@ from . import rooms
 
 CLOSE_ROOM_UNAVAILABLE = 4000
 CLOSE_UPDATE_REJECTED = 4001
+# A name, a colour and a cursor take about 300 characters.
+MAX_PRESENCE_LENGTH = 2000
 
 
 class EditorConsumer(AsyncWebsocketConsumer):
@@ -16,6 +18,8 @@ class EditorConsumer(AsyncWebsocketConsumer):
     Binary frames are Yjs updates in both directions. Text frames are JSON.
     """
     group = None
+    # This person's id in the browser's list of cursors. Set once they send one.
+    presence_id = None
 
     async def connect(self):
         self.room_id = self.scope['url_route']['kwargs']['room_id']
@@ -23,7 +27,7 @@ class EditorConsumer(AsyncWebsocketConsumer):
         try:
             room, _ = await database_sync_to_async(rooms.open_room)(self.room_id)
             self.generation = room.created_at
-            # Channels group names cannot contain the parentheses in fork URLs.
+            # Channels group names cannot contain the slashes in fork URLs.
             self.group = 'room_' + hashlib.sha256(self.room_id.encode()).hexdigest()
             await self.channel_layer.group_add(self.group, self.channel_name)
             # Read again now that broadcasts reach us, so no update is missed.
@@ -41,10 +45,14 @@ class EditorConsumer(AsyncWebsocketConsumer):
             'parent': parent,
         })
         await self.send(bytes_data=bytes(room.yjs_state or b'\x00\x00'))
+        # The others answer with their names and cursors.
+        await self.broadcast('broadcast_joined')
 
     async def disconnect(self, close_code):
         if self.group:
             await self.channel_layer.group_discard(self.group, self.channel_name)
+            if self.presence_id is not None:
+                await self.broadcast('broadcast_left', id=self.presence_id)
 
     async def receive(self, text_data=None, bytes_data=None):
         if not self.group:
@@ -83,7 +91,17 @@ class EditorConsumer(AsyncWebsocketConsumer):
             await self.broadcast('broadcast_language', language=language)
         elif kind == 'fork':
             fork = await database_sync_to_async(rooms.fork_room)(self.room_id, self.generation)
-            await self.send_json({'type': 'forked', 'room_id': fork.room_id})
+            await self.send_json({
+                'type': 'forked', 'room_id': fork.room_id, 'generation': fork.created_at.isoformat(),
+            })
+        elif kind == 'presence':
+            # Names and cursors are only passed along. They are never stored,
+            # and they don't extend the room.
+            presence_id, state = data.get('id'), data.get('state')
+            if (isinstance(presence_id, int) and 0 <= presence_id < 2 ** 32
+                    and isinstance(state, str) and len(state) <= MAX_PRESENCE_LENGTH):
+                self.presence_id = presence_id
+                await self.broadcast('broadcast_presence', id=presence_id, state=state)
 
     async def broadcast(self, kind, **payload):
         await self.channel_layer.group_send(self.group, {
@@ -108,12 +126,27 @@ class EditorConsumer(AsyncWebsocketConsumer):
         if await self.is_current(event):
             await self.send_json({'type': 'language', 'language': event['language']})
 
+    async def broadcast_joined(self, event):
+        await self.pass_on(event, {'type': 'joined'})
+
+    async def broadcast_presence(self, event):
+        await self.pass_on(event, {'type': 'presence', 'id': event['id'], 'state': event['state']})
+
+    async def broadcast_left(self, event):
+        await self.pass_on(event, {'type': 'left', 'id': event['id']})
+
+    async def pass_on(self, event, message):
+        # Unlike edits, these also arrive from tabs whose room has expired, so
+        # another generation says nothing about this one.
+        if event['sender'] != self.channel_name and event['generation'] == self.generation.isoformat():
+            await self.send_json(message)
+
     async def fail(self, error):
         await self.send_json({
             'type': 'error',
             'code': error.code,
             'detail': str(error),
-            'parent': rooms.parent_id(self.room_id),
+            'parent': await database_sync_to_async(rooms.nearest_active_parent)(self.room_id),
         })
         rejected = isinstance(error, rooms.UpdateRejected)
         await self.close(code=CLOSE_UPDATE_REJECTED if rejected else CLOSE_ROOM_UNAVAILABLE)

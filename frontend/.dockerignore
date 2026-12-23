@@ -1,0 +1,3 @@
+# Packages must be installed inside the image, because some are built per system.
+node_modules
+dist

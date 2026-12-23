@@ -4,11 +4,12 @@ Scriptorium is a shared code editor for solving competitive programming problems
 
 ## ✨ Features
 
-* **Real-time editing:** Simultaneous edits are merged, including edits made while briefly offline.
-* **Run code in the room:** C++, C, Java, Python, JavaScript, TypeScript, Go, Rust and C#, with standard input. Input and output are visible only to the person running.
+* **Real-time editing:** Simultaneous edits are merged, including edits made while briefly offline. You see everyone's cursor and name, and undo only affects your own typing.
+* **Run code in the room:** C++23, C17, Java 17, Python 3.11, JavaScript and TypeScript (Node 24), Go 1.26, Rust and C# (.NET 10). Each has a small starter program.
+* **Test cases:** Save up to 10 sample inputs with their expected outputs, and check them all with one click or `Ctrl+Enter`. Only you see your tests and results.
 * **Custom URLs:** Open `/any-name` to create that room, or to join it if it already exists.
-* **Forks:** Fork copies a room to a new URL: `abc` becomes `abc_(1)`, then `abc_(2)`. Forks can be forked too (`abc_(1)_(1)`) and link back to their parent.
-* **Temporary rooms:** A room is deleted 24 hours after its last edit, and its URL can then be used again.
+* **Forks:** Fork copies a room to a new URL: `abc` becomes `abc/1`, then `abc/2`. Forks can be forked too (`abc/1/1`) and link back to their parent. Your tests are copied along.
+* **Temporary rooms:** A room is deleted 24 hours after its last edit, and its URL can then be used again. The front page lists the rooms you opened recently.
 
 ## 🛠 Tech Stack
 
@@ -33,7 +34,7 @@ Scriptorium is a shared code editor for solving competitive programming problems
 The backend is split into two services:
 
 1. **Collaboration Service:** Everything except running code: rooms, live editing, languages, forks and expiry. It uses Django Channels, stores each room's Yjs document in PostgreSQL, and broadcasts through Redis.
-2. **Execution Service:** Only runs code. The API queues each run with Celery, and a worker runs it in a throwaway container with no network and with limits on memory, CPU, processes, time (15s to compile, 8s to run) and output (64 KB).
+2. **Execution Service:** Only runs code. The API queues each run with Celery, and a worker compiles it once and runs it on every input. This happens in a throwaway container with no network or root rights, and with limits on CPU, processes, memory (512 MB), time (15s to compile, 8s for each input) and output (64 KB for each input). Four runs go at a time, and one that waits longer than a minute is dropped.
 
 The browser talks only to the frontend, which proxies both services.
 
@@ -72,7 +73,7 @@ The browser talks only to the frontend, which proxies both services.
    docker compose up -d
    ```
 
-2. **Start the share version** and leave this terminal open. It is compressed, so it loads much faster over a tunnel than the development server:
+2. **Start the share version** and leave this terminal open. It loads much faster over a tunnel than the development server on port 5173, which is not safe to share and refuses tunnel addresses:
    ```bash
    docker compose exec frontend npm run share
    ```
@@ -99,7 +100,7 @@ The browser talks only to the frontend, which proxies both services.
   ```
 
 **If something goes wrong**
-* **"Blocked request. This host is not allowed":** Pinggy gave you an address the app doesn't recognise. Create a file named `.env` next to `docker-compose.yml` containing the hostname, without `https://`:
+* **"Blocked request. This host is not allowed":** check that the tunnel uses port 4173. If it does, Pinggy gave you an address the app doesn't recognise. Create a file named `.env` next to `docker-compose.yml` containing the hostname, without `https://`:
   ```
   TUNNEL_HOST=your-address.example.com
   ```
@@ -114,6 +115,11 @@ The browser talks only to the frontend, which proxies both services.
   ```bash
   docker compose restart collaboration execution_api execution_worker
   ```
+* **Packages and Dockerfiles:** rebuild. Do this after pulling a new version too:
+  ```bash
+  docker compose up -d --build --renew-anon-volumes
+  ```
+* **Django's error pages:** they are off, because they show settings. To see them, put `DJANGO_DEBUG=1` in `.env` and run `docker compose up -d`. Remove it before sharing a link.
 * **Logo:** replace `logo2.svg`, `favicon.ico` and `apple-touch-icon.png` in `frontend/public`, then raise the `v` number in `frontend/index.html` so browsers load the new tab icon.
 
 ### Tests
@@ -121,12 +127,9 @@ The browser talks only to the frontend, which proxies both services.
 ```bash
 docker compose exec collaboration python manage.py test
 docker compose exec execution_worker python manage.py test
+docker compose exec frontend npm test
 ```
 
 ### Add a language
 
-Add it to `execution/runner/languages.py`, `LANGUAGES` in `collaboration/editor/rooms.py`, and `frontend/src/languages.js`, then add a program for it in `execution/runner/tests.py`.
-
-## Credits
-
-The landing page photo is by [Calvin Wise on Unsplash](https://unsplash.com/photos/desk-with-lamp-sketchbook-pencils-and-eraser-6hVS5dXige8). See `frontend/src/assets/CREDITS.md` for the photo and font licences.
+Add it to `execution/runner/languages.py`, `LANGUAGES` in `collaboration/editor/rooms.py`, and `frontend/src/languages.js`. Then add a starter program in `frontend/src/starters` and a test program in `execution/runner/tests.py`. If no ready-made Docker image fits, put a Dockerfile in `execution/sandbox`.

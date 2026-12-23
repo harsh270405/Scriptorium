@@ -21,9 +21,8 @@ MAX_CODE_LENGTH = 200_000
 MAX_STATE_BYTES = 5_000_000
 TEXT_NAME = 'code'  # Must match the Y.Text name used by the frontend.
 
-# People choose the first part. Each "_(N)" is added only by forking.
-ROOM_ID_PATTERN = re.compile(r'[A-Za-z0-9_-]{1,64}(?:_\([1-9][0-9]{0,3}\))*')
-FORK_SUFFIX = re.compile(r'_\([1-9][0-9]{0,3}\)$')
+# People choose the first part. Each "/N" is added only by forking.
+ROOM_ID_PATTERN = re.compile(r'[A-Za-z0-9_-]{1,64}(?:/[1-9][0-9]{0,3})*')
 FORK_ATTEMPTS = 20
 
 
@@ -54,16 +53,31 @@ class ForkFailed(RoomError):
 
 def parent_id(room_id):
     """Return the room this one was forked from, or None for a custom URL."""
-    parent, count = FORK_SUFFIX.subn('', room_id)
-    return parent if count else None
+    return room_id.rpartition('/')[0] or None
+
+
+def is_valid_id(room_id):
+    return len(room_id) <= ROOM_ID_MAX_LENGTH and bool(ROOM_ID_PATTERN.fullmatch(room_id))
+
+
+def find_active(room_ids):
+    """Return which of these rooms exist and have not expired."""
+    return list(Room.objects.filter(
+        room_id__in=filter(is_valid_id, room_ids), expires_at__gt=timezone.now(),
+    ).values_list('room_id', flat=True))
 
 
 def parent_info(room_id):
     parent = parent_id(room_id)
-    if parent is None:
-        return None
-    active = Room.objects.filter(room_id=parent, expires_at__gt=timezone.now()).exists()
-    return {'room_id': parent, 'active': active}
+    return parent and {'room_id': parent, 'active': bool(find_active([parent]))}
+
+
+def nearest_active_parent(room_id):
+    """Return the closest room above this one that still exists, or None."""
+    parents = []
+    while room_id := parent_id(room_id):
+        parents.append(room_id)
+    return max(find_active(parents), key=len, default=None)
 
 
 def open_room(room_id):
@@ -71,8 +85,8 @@ def open_room(room_id):
 
     Returns `(room, created)`.
     """
-    if len(room_id) > ROOM_ID_MAX_LENGTH or not ROOM_ID_PATTERN.fullmatch(room_id):
-        raise InvalidRoomName('Room URLs may use letters, numbers, hyphens and underscores.')
+    if not is_valid_id(room_id):
+        raise InvalidRoomName('A room URL can have up to 64 letters, numbers, hyphens and underscores.')
 
     if parent_id(room_id):
         room = Room.objects.filter(room_id=room_id).first()
@@ -131,22 +145,19 @@ def set_language(room_id, generation, language):
 
 
 def fork_room(room_id, generation):
-    """Copy a room to the first free `<room_id>_(N)` and return the new room."""
+    """Copy a room to the first free `<room_id>/N` and return the new room."""
     for _ in range(FORK_ATTEMPTS):
         try:
             with transaction.atomic():
                 source = _lock_active(room_id, generation)
-                Room.objects.filter(
-                    room_id__startswith=f'{room_id}_(', expires_at__lte=timezone.now(),
-                ).delete()
-                taken = set(Room.objects.filter(
-                    room_id__startswith=f'{room_id}_(',
-                ).values_list('room_id', flat=True))
+                forks = Room.objects.filter(room_id__startswith=f'{room_id}/')
+                forks.filter(expires_at__lte=timezone.now()).delete()
+                taken = set(forks.values_list('room_id', flat=True))
                 number = 1
-                while f'{room_id}_({number})' in taken:
+                while f'{room_id}/{number}' in taken:
                     number += 1
-                fork_id = f'{room_id}_({number})'
-                if len(fork_id) > ROOM_ID_MAX_LENGTH or not ROOM_ID_PATTERN.fullmatch(fork_id):
+                fork_id = f'{room_id}/{number}'
+                if not is_valid_id(fork_id):
                     raise ForkFailed('This room cannot be forked any further.')
                 return Room.objects.create(
                     room_id=fork_id,

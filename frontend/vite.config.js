@@ -25,12 +25,8 @@ export default defineConfig({
   server: {
     host: true,
     port: 5173,
-    allowedHosts: [
-      '.pinggy.link', '.pinggy-free.link', '.pinggy.online', '.pinggy.io',
-      ...(process.env.TUNNEL_HOST ? [process.env.TUNNEL_HOST] : [])
-    ],
-    // One port serves everything, so a single tunnel is enough. `vite preview`
-    // uses these same host and proxy settings.
+    // One port serves everything, so a single tunnel is enough. The share
+    // version uses these same proxy settings.
     proxy: {
       '/api/rooms/': { target: collaborationTarget, headers },
       '/ws/room/': { target: collaborationTarget, headers, ws: true },
@@ -43,5 +39,16 @@ export default defineConfig({
     watch: {
       usePolling: true
     }
+  },
+  // The built app, started by `npm run share`. Only this one accepts tunnel
+  // addresses, because the development server is not safe to share.
+  preview: {
+    host: true,
+    port: 4173,
+    strictPort: true,
+    allowedHosts: [
+      '.pinggy.link', '.pinggy-free.link', '.pinggy.online', '.pinggy.io',
+      ...(process.env.TUNNEL_HOST ? [process.env.TUNNEL_HOST] : [])
+    ]
   }
 })

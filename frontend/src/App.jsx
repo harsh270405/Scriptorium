@@ -3,15 +3,16 @@ import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import Home from './Home';
 
 // The code editor is large, so the home page does not wait for it.
-const EditorRoom = lazy(() => import('./EditorRoom'));
+const loadEditorRoom = () => import('./EditorRoom');
+const EditorRoom = lazy(loadEditorRoom);
 
 function App() {
   return (
     <BrowserRouter>
       <Suspense fallback={<main className="room-message"><p>Opening room...</p></main>}>
         <Routes>
-          <Route path="/" element={<Home />} />
-          <Route path="/:roomId" element={<EditorRoom />} />
+          <Route path="/" element={<Home loadRoom={loadEditorRoom} />} />
+          <Route path="*" element={<EditorRoom />} />
         </Routes>
       </Suspense>
     </BrowserRouter>

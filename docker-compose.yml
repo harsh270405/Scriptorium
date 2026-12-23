@@ -6,6 +6,11 @@ services:
       - "127.0.0.1:6379:6379"
     volumes:
       - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
     restart: unless-stopped
 
   # The Persistent Database
@@ -19,6 +24,12 @@ services:
       - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      # Asks over the network, because a new database first starts without it.
+      test: ["CMD", "pg_isready", "-h", "localhost", "-U", "postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
     restart: unless-stopped
 
   # Microservice 1: Collaboration Service
@@ -36,11 +47,14 @@ services:
       - POSTGRES_HOST=postgres
       - POSTGRES_PORT=5432
       # Point Channels to the Redis container
-      - REDIS_HOST=redis 
-      - DJANGO_SETTINGS_MODULE=collaboration.settings
+      - REDIS_HOST=redis
+      # Set DJANGO_DEBUG=1 in .env to see Django's error pages
+      - DJANGO_DEBUG
     depends_on:
-      - postgres
-      - redis
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     restart: unless-stopped
 
   # Deletes rooms that have not been edited for 24 hours
@@ -58,7 +72,8 @@ services:
       - POSTGRES_HOST=postgres
       - POSTGRES_PORT=5432
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
     restart: unless-stopped
 
   # Microservice 2: Execution Service (queues code runs)
@@ -72,8 +87,10 @@ services:
     environment:
       - CELERY_BROKER_URL=redis://redis:6379/0
       - CELERY_RESULT_BACKEND=redis://redis:6379/1
+      - DJANGO_DEBUG
     depends_on:
-      - redis
+      redis:
+        condition: service_healthy
     restart: unless-stopped
 
   # Execution Service worker (runs code in sandbox containers)
@@ -90,7 +107,8 @@ services:
       # container to communicate with the host's Docker daemon.
       - /var/run/docker.sock:/var/run/docker.sock
     depends_on:
-      - redis
+      redis:
+        condition: service_healthy
     restart: unless-stopped
 
   # React Frontend. Also proxies both services, so the browser needs only this.
@@ -107,8 +125,6 @@ services:
       # Prevent local node_modules from overwriting the container's linux-based node_modules
       - /app/node_modules
     environment:
-      # Ensures Vite hot-reload works smoothly on Windows systems
-      - CHOKIDAR_USEPOLLING=true
       - COLLABORATION_TARGET=http://collaboration:8000
       - EXECUTION_TARGET=http://execution_api:8001
       # Extra hostname to accept, for tunnels other than Pinggy

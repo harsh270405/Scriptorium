@@ -3,25 +3,10 @@ from django.views.decorators.http import require_GET
 
 from . import rooms
 
-ERROR_STATUS = {'invalid_name': 400, 'fork_not_found': 404}
+MAX_ROOMS = 50
 
 
 @require_GET
-def room_details(request, room_id):
-    """Open a room, creating a custom URL on first visit, and describe it."""
-    try:
-        room, created = rooms.open_room(room_id)
-    except rooms.RoomError as error:
-        return JsonResponse(
-            {"detail": str(error), "code": error.code, "parent": rooms.parent_id(room_id)},
-            status=ERROR_STATUS.get(error.code, 400),
-        )
-
-    return JsonResponse({
-        "room_id": room.room_id,
-        "language": room.language,
-        "parent": rooms.parent_info(room.room_id),
-        "created_at": room.created_at.isoformat(),
-        "expires_at": room.expires_at.isoformat(),
-        "created": created,
-    })
+def active_rooms(request):
+    """Say which of the rooms in `?id=abc&id=abc/1` still exist."""
+    return JsonResponse({'rooms': rooms.find_active(request.GET.getlist('id')[:MAX_ROOMS])})

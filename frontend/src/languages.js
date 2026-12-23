@@ -1,8 +1,9 @@
 // Keep in step with collaboration/editor/rooms.py and execution/runner/languages.py.
-// Each id is also Monaco's name for the language.
+// Each id is also Monaco's name for the language, and each file is a starter
+// program in starters/.
 export const LANGUAGES = {
-  cpp: { name: 'C++', version: 'GCC 12', file: 'main.cpp' },
-  c: { name: 'C', version: 'GCC 12', file: 'main.c' },
+  cpp: { name: 'C++', version: '23', file: 'main.cpp' },
+  c: { name: 'C', version: '17', file: 'main.c' },
   java: { name: 'Java', version: '17', file: 'Main.java' },
   python: { name: 'Python', version: '3.11', file: 'script.py' },
   javascript: { name: 'JavaScript', version: 'Node 24', file: 'main.js' },

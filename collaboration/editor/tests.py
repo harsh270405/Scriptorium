@@ -3,6 +3,7 @@ from datetime import timedelta
 from unittest.mock import patch
 
 from asgiref.sync import async_to_sync
+from channels.db import database_sync_to_async
 from channels.routing import URLRouter
 from channels.testing import WebsocketCommunicator
 from django.core.management import call_command
@@ -67,7 +68,7 @@ class RoomTests(TestCase):
             rooms.apply_update('abc', room.created_at, make_update('old'))
 
     def test_names(self):
-        for bad in ('a b', 'a.b', 'a(1)', 'x' * 65, 'a_(0)', 'a_(1)b', 'é', 'abc\n'):
+        for bad in ('', 'a b', 'a.b', 'a_(1)', 'x' * 65, 'a/0', 'a/01', 'a/b', 'a/1/', 'a//1', '/1', 'é', 'abc\n'):
             with self.subTest(bad), self.assertRaises(rooms.InvalidRoomName):
                 rooms.open_room(bad)
         self.open('x' * 64)
@@ -96,23 +97,23 @@ class RoomTests(TestCase):
         second = rooms.fork_room('abc', room.created_at)
         nested = rooms.fork_room(first.room_id, first.created_at)
         self.assertEqual(
-            [first.room_id, second.room_id, nested.room_id], ['abc_(1)', 'abc_(2)', 'abc_(1)_(1)'])
+            [first.room_id, second.room_id, nested.room_id], ['abc/1', 'abc/2', 'abc/1/1'])
         self.assertEqual(nested.language, 'python')
-        self.assertEqual(read_code('abc_(1)_(1)'), 'code')
-        self.assertEqual(rooms.parent_info('abc_(1)_(1)'), {'room_id': 'abc_(1)', 'active': True})
+        self.assertEqual(read_code('abc/1/1'), 'code')
+        self.assertEqual(rooms.parent_info('abc/1/1'), {'room_id': 'abc/1', 'active': True})
         self.assertIsNone(rooms.parent_info('abc'))
 
-        rooms.apply_update('abc_(1)', first.created_at, make_update('more'))
+        rooms.apply_update('abc/1', first.created_at, make_update('more'))
         self.assertEqual(read_code('abc'), 'code')
 
-        expire('abc_(1)')
-        self.assertFalse(rooms.parent_info('abc_(1)_(1)')['active'])
-        self.assertEqual(rooms.fork_room('abc', room.created_at).room_id, 'abc_(1)')
-        self.assertEqual(read_code('abc_(1)'), 'code')
+        expire('abc/1')
+        self.assertFalse(rooms.parent_info('abc/1/1')['active'])
+        self.assertEqual(rooms.fork_room('abc', room.created_at).room_id, 'abc/1')
+        self.assertEqual(read_code('abc/1'), 'code')
 
     def test_missing_and_expired_forks_are_not_created(self):
         with self.assertRaises(rooms.ForkNotFound):
-            rooms.open_room('abc_(1)')
+            rooms.open_room('abc/1')
         self.assertFalse(Room.objects.exists())
         fork = rooms.fork_room('abc', self.open().created_at)
         expire(fork.room_id)
@@ -121,9 +122,9 @@ class RoomTests(TestCase):
 
     def test_fork_retries_after_a_collision(self):
         room = self.open()
-        outcomes = [IntegrityError(), Room(room_id='abc_(2)')]
+        outcomes = [IntegrityError(), Room(room_id='abc/2')]
         with patch.object(Room.objects, 'create', side_effect=outcomes):
-            self.assertEqual(rooms.fork_room('abc', room.created_at).room_id, 'abc_(2)')
+            self.assertEqual(rooms.fork_room('abc', room.created_at).room_id, 'abc/2')
 
     def test_fork_length_limit(self):
         room = self.open('x' * 64)
@@ -131,12 +132,15 @@ class RoomTests(TestCase):
             for _ in range(40):
                 room = rooms.fork_room(room.room_id, room.created_at)
 
-    def test_details_view(self):
-        self.assertEqual(self.client.get('/api/rooms/abc/').json()['parent'], None)
-        response = self.client.get('/api/rooms/abc_(1)/')
-        self.assertEqual(response.status_code, 404)
-        self.assertEqual(response.json()['parent'], 'abc')
-        self.assertEqual(self.client.get('/api/rooms/a.b/').status_code, 400)
+    def test_active_rooms_view(self):
+        rooms.fork_room('abc', self.open().created_at)
+        self.open('old')
+        expire('old')
+        response = self.client.get('/api/rooms/active/', {'id': ['abc', 'abc/1', 'old', 'new', 'a.b', '\0']})
+        self.assertEqual(sorted(response.json()['rooms']), ['abc', 'abc/1'])
+        self.assertFalse(Room.objects.filter(room_id='new').exists())
+        self.assertEqual(self.client.get('/api/rooms/active/').json(), {'rooms': []})
+        self.assertEqual(self.client.post('/api/rooms/active/').status_code, 405)
 
     def test_cleanup_only_removes_expired_rooms(self):
         self.open('old'), self.open('new')
@@ -159,6 +163,7 @@ class ConsumerTests(TransactionTestCase):
             one, info, state = await self.join()
             two, _, _ = await self.join()
             self.assertEqual((info['type'], info['parent'], state), ('room', None, b'\x00\x00'))
+            self.assertEqual(await one.receive_json_from(), {'type': 'joined'})
 
             update = make_update('hello')
             await one.send_to(bytes_data=update)
@@ -172,11 +177,13 @@ class ConsumerTests(TransactionTestCase):
                 for socket in (one, two):
                     self.assertEqual((await socket.receive_json_from())['language'], language)
 
-            for expected in ('abc_(1)', 'abc_(2)'):
+            for expected in ('abc/1', 'abc/2'):
                 await one.send_json_to({'type': 'fork'})
-                self.assertEqual(await one.receive_json_from(), {'type': 'forked', 'room_id': expected})
+                forked = await one.receive_json_from()
+                self.assertEqual((forked['type'], forked['room_id']), ('forked', expected))
 
-            fork, info, state = await self.join('abc_(1)')
+            fork, info, state = await self.join(forked['room_id'])
+            self.assertEqual(info['generation'], forked['generation'])
             self.assertEqual(info['parent'], {'room_id': 'abc', 'active': True})
             self.assertEqual(info['language'], 'javascript')
             self.assertGreater(len(state), 2)
@@ -186,12 +193,55 @@ class ConsumerTests(TransactionTestCase):
 
     def test_errors(self):
         async def run():
-            socket, info, _ = await self.join('abc_(7)')
-            self.assertEqual((info['code'], info['parent']), ('fork_not_found', 'abc'))
-            socket, info, _ = await self.join('a.b')
-            self.assertEqual(info['code'], 'invalid_name')
+            for bad in ('a.b', 'some/longer/path', 'abc%0A'):
+                _, info, _ = await self.join(bad)
+                self.assertEqual((info['code'], info['parent']), ('invalid_name', None))
+            _, info, _ = await self.join('abc/7')
+            self.assertEqual((info['code'], info['parent']), ('fork_not_found', None))
+
             socket, _, _ = await self.join()
+            for missing in ('abc/7', 'abc/7/1'):  # Offers the closest room that exists.
+                _, info, _ = await self.join(missing)
+                self.assertEqual((info['code'], info['parent']), ('fork_not_found', 'abc'))
             await socket.send_to(bytes_data=b'junk')
             self.assertEqual(json.loads(await socket.receive_from())['code'], 'update_rejected')
             self.assertEqual((await socket.receive_output())['code'], 4001)
+        async_to_sync(run)()
+
+    def test_names_and_cursors_are_passed_along(self):
+        async def run():
+            one, _, _ = await self.join()
+            two, _, _ = await self.join()
+            other, _, _ = await self.join('other')
+            before = await Room.objects.aget(room_id='abc')
+            self.assertEqual(await one.receive_json_from(), {'type': 'joined'})
+
+            # Anything malformed is ignored, so the next message is the good one.
+            for bad in ({}, {'id': '1', 'state': 'x'}, {'id': 1, 'state': None}, {'id': 1, 'state': 'x' * 2001},
+                        {'id': -1, 'state': 'x'}, {'id': 2 ** 70, 'state': 'x'}):
+                await one.send_json_to({'type': 'presence', **bad})
+            await one.send_json_to({'type': 'presence', 'id': 7, 'state': 'cursor'})
+            self.assertEqual(await two.receive_json_from(), {'type': 'presence', 'id': 7, 'state': 'cursor'})
+            self.assertTrue(await one.receive_nothing())  # No echo to the sender.
+
+            await one.disconnect()
+            self.assertEqual(await two.receive_json_from(), {'type': 'left', 'id': 7})
+            await two.disconnect()  # Never sent a cursor, so there is nothing to remove.
+            self.assertTrue(await other.receive_nothing())
+            await other.disconnect()
+
+            after = await Room.objects.aget(room_id='abc')
+            self.assertEqual((after.expires_at, after.yjs_state), (before.expires_at, None))
+        async_to_sync(run)()
+
+    def test_expired_tabs_do_not_disturb_a_reused_url(self):
+        async def run():
+            old, _, _ = await self.join()
+            await database_sync_to_async(expire)('abc')
+            new, _, _ = await self.join()
+            self.assertTrue(await old.receive_nothing())
+            await old.send_json_to({'type': 'presence', 'id': 7, 'state': 'cursor'})
+            await old.disconnect()
+            self.assertTrue(await new.receive_nothing())
+            await new.disconnect()
         async_to_sync(run)()

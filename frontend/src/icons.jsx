@@ -21,6 +21,10 @@ export const LinkIcon = () => (
   </Icon>
 );
 export const Check = () => <Icon><path d="m4.5 10.5 3.7 3.7 7.3-8" /></Icon>;
+export const Cross = () => <Icon><path d="m5.5 5.5 9 9M14.5 5.5l-9 9" /></Icon>;
+export const Plus = () => <Icon><path d="M10 4.5v11M4.5 10h11" /></Icon>;
+export const Trash = () => <Icon><path d="M4 5.8h12M8 5.8V4h4v1.8M5.6 5.8l.7 10.2h7.4l.7-10.2M8.6 9v4M11.4 9v4" /></Icon>;
+export const Download = () => <Icon><path d="M10 3.8v8.4M6.5 9l3.5 3.5L13.5 9M4.5 16h11" /></Icon>;
 export const Replay = () => <Icon><path d="M4.5 10a5.5 5.5 0 1 0 1.8-4.1M4.3 3.8v3h3" /></Icon>;
 
 export const Logo = () => (
